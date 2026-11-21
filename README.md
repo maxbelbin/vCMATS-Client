@@ -44,6 +44,21 @@ The whole VATPAC Australia dataset loads in about a third of a second.
 [docs/vatsys-datasets.md](docs/vatsys-datasets.md) has the detail: what is
 read, what is not yet, the format rules, and the open questions.
 
+## Traffic and interface
+
+The client shows live traffic from VATSIM's public data feed over the
+dataset's maps: track symbols, history dots, speed vectors and tags. Flights
+inside the airspace of the selected position are picked out, pointing at a
+track expands its tag, and clicking one opens its callsign menu.
+
+The feed is read-only. The client cannot yet connect to the network as a
+controller, so it is a display and nothing it does is seen by anyone else.
+
+The interface follows modern Thales-style systems, using the French vACC's
+CoFrance plugin manual as a description of behaviour. None of that plugin's
+code or files are used. [docs/hmi-reference.md](docs/hmi-reference.md) covers
+what can and cannot be taken from it and tracks progress feature by feature.
+
 ## Supported platforms
 
 | Platform | Targets |
@@ -59,6 +74,8 @@ read, what is not yet, the format rules, and the open questions.
 | `src/vCMATS.Client/` | The Avalonia application: windows, views, view models, the map display |
 | `src/vCMATS.Client.Core/` | Platform-neutral logic with no UI dependency |
 | `src/vCMATS.Client.Core/Datasets/` | The dataset model, and the vatSys profile reader under `VatSys/` |
+| `src/vCMATS.Client.Core/Traffic/` | Tracks, and the reader for VATSIM's public data feed |
+| `src/vCMATS.Client.Core/Hmi/` | Interface rules that need no screen, such as what a tag says |
 | `tests/vCMATS.Client.Tests/` | Unit tests and headless UI tests, with an invented profile as the fixture |
 | `docs/` | Design notes specific to the client |
 | `.github/workflows/ci.yml` | Build and test on all three operating systems |
@@ -107,8 +124,9 @@ allowance ten times faster than Linux, and Windows twice as fast.
 
 ## Not done yet
 
-- Everything beyond showing a dataset's maps: no network connection, traffic,
-  flight data or controller tools yet.
+- Connecting to the network as a controller. Traffic is read-only, so there
+  are no clearances, no ownership shared with other controllers and no voice.
+- Most of the interface: see the checklist in `docs/hmi-reference.md`.
 - Downloading a dataset. A profile has to be on the machine already.
 - Installers and auto-update. The published builds are plain folders.
 - macOS app bundle, code signing and notarisation. Without these, macOS will

@@ -1,9 +1,15 @@
 using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using vCMATS.Client.Controls;
+using vCMATS.Client.Core.Geo;
+using vCMATS.Client.Core.Hmi;
 using vCMATS.Client.Core.Platform;
+using vCMATS.Client.Core.Traffic;
 using vCMATS.Client.Tests.Datasets;
 using vCMATS.Client.ViewModels;
 using vCMATS.Client.Views;
@@ -115,6 +121,196 @@ public class MainWindowTests
         {
             viewModel.SelectedPosition = ground;
             SaveIfRequested(Capture(window), "published-ground-position.png");
+        }
+    }
+
+    // Three aircraft around the invented profile: one in the centre's airspace,
+    // one beneath it, one well outside.
+    private static readonly PilotReport[] Traffic =
+    [
+        Report("INSIDE", -10, 122, 35000),
+        Report("BELOW", -10.6, 123, 5000),
+        Report("FARAWAY", -30, 140, 35000),
+    ];
+
+    private static PilotReport Report(string callsign, double latitude, double longitude, int altitude) => new(
+        callsign,
+        new Coordinate(latitude, longitude),
+        altitude,
+        450,
+        90,
+        "3412",
+        new FlightPlan("I", "B738", "YTST", "YNOE", null, 35000, null),
+        new DateTimeOffset(2026, 1, 1, 3, 0, 0, TimeSpan.Zero));
+
+    private sealed class FakeTraffic(params PilotReport[] reports) : ITrafficSource
+    {
+        public Exception? Failure { get; set; }
+
+        public string Name => "Test traffic";
+
+        public Task<IReadOnlyList<PilotReport>> FetchAsync(CancellationToken cancellationToken) =>
+            Failure is null
+                ? Task.FromResult<IReadOnlyList<PilotReport>>(reports)
+                : Task.FromException<IReadOnlyList<PilotReport>>(Failure);
+    }
+
+    private static TrackState StateOf(MainViewModel viewModel, string callsign) =>
+        viewModel.Tracks.Single(t => t.Track.Callsign == callsign).State;
+
+    [AvaloniaFact]
+    public async Task Traffic_is_sorted_by_whether_it_is_in_the_positions_airspace()
+    {
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic);
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(TrackState.Concerned, StateOf(viewModel, "INSIDE"));
+        Assert.Equal(TrackState.Unconcerned, StateOf(viewModel, "BELOW"));
+        Assert.Equal(TrackState.Unconcerned, StateOf(viewModel, "FARAWAY"));
+        Assert.StartsWith("1 in your airspace · 0 assumed · 3 on the network", viewModel.TrafficStatus);
+
+        // The ground position owns no sectors, so nothing is in its airspace.
+        viewModel.SelectedPosition = viewModel.Positions.Single(p => p.Position.Name == "YTST");
+        Assert.All(viewModel.Tracks, t => Assert.Equal(TrackState.Unconcerned, t.State));
+    }
+
+    [AvaloniaFact]
+    public async Task Aircraft_on_the_ground_are_left_off_an_air_situation_display()
+    {
+        var parked = Report("PARKED", -10.25, 122, 120) with { GroundSpeed = 0 };
+        var taxiing = Report("TAXI", -10.25, 122.001, 120) with { GroundSpeed = 18 };
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic([.. Traffic, parked, taxiing]);
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["BELOW", "FARAWAY", "INSIDE"], viewModel.Tracks.Select(t => t.Track.Callsign).Order());
+        Assert.Contains("5 on the network", viewModel.TrafficStatus);
+
+        // A ground display is where they belong.
+        viewModel.SelectedPosition = viewModel.Positions.Single(p => p.Position.Name == "YTST");
+        Assert.Equal(5, viewModel.Tracks.Count);
+
+        // A flight you have assumed is never hidden from you.
+        viewModel.SelectedPosition = viewModel.Positions.Single(p => p.Position.Name == "Testland Centre");
+        viewModel.SetAssumed("TAXI", true);
+        Assert.Contains(viewModel.Tracks, t => t.Track.Callsign == "TAXI");
+    }
+
+    [AvaloniaFact]
+    public async Task A_flight_can_be_assumed_and_given_up()
+    {
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic);
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        viewModel.SetAssumed("FARAWAY", true);
+        Assert.Equal(TrackState.Assumed, StateOf(viewModel, "FARAWAY"));
+        Assert.True(viewModel.IsAssumed("faraway"));
+
+        // Assumption survives new positions arriving.
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(TrackState.Assumed, StateOf(viewModel, "FARAWAY"));
+
+        viewModel.SetAssumed("FARAWAY", false);
+        Assert.Equal(TrackState.Unconcerned, StateOf(viewModel, "FARAWAY"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_failing_traffic_source_keeps_the_last_picture()
+    {
+        var source = new FakeTraffic(Traffic);
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = source;
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        source.Failure = new HttpRequestException("no route to host");
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, viewModel.Tracks.Count);
+        Assert.Equal("Test traffic unavailable: no route to host", viewModel.TrafficStatus);
+    }
+
+    [AvaloniaFact]
+    public void Switching_traffic_off_clears_the_display()
+    {
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic);
+        viewModel.TrafficInterval = TimeSpan.FromHours(1);
+
+        viewModel.LiveTraffic = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(3, viewModel.Tracks.Count);
+
+        viewModel.LiveTraffic = false;
+        Assert.Empty(viewModel.Tracks);
+        Assert.Equal("Traffic off", viewModel.TrafficStatus);
+    }
+
+    [AvaloniaFact]
+    public async Task Tracks_are_painted_and_respond_to_the_pointer()
+    {
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic);
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+        var withoutTraffic = DistinctColours(Capture(window));
+
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        var painted = Capture(window);
+        Assert.True(DistinctColours(painted) > withoutTraffic, "Tracks did not change what was drawn.");
+        SaveIfRequested(painted, "testland-traffic.png");
+
+        // INSIDE sits exactly at the middle of the view the position opens on.
+        var map = window.MapView;
+        var middle = map.TranslatePoint(new Point(map.Bounds.Width / 2, map.Bounds.Height / 2), window)!.Value;
+
+        Assert.Null(map.HoveredCallsign);
+        window.MouseMove(middle);
+        Assert.Equal("INSIDE", map.HoveredCallsign);
+        SaveIfRequested(Capture(window), "testland-traffic-detailed.png");
+
+        DisplayTrack? clicked = null;
+        map.TrackClicked += (track, _) => clicked = track;
+        window.MouseDown(middle, MouseButton.Left);
+        window.MouseUp(middle, MouseButton.Left);
+        Assert.Equal("INSIDE", clicked?.Track.Callsign);
+    }
+
+    [AvaloniaFact]
+    public async Task Live_traffic_can_be_painted_over_a_published_profile()
+    {
+        var path = Environment.GetEnvironmentVariable("VCMATS_VATSYS_PROFILE");
+        var live = Environment.GetEnvironmentVariable("VCMATS_LIVE_FEED");
+        Assert.SkipWhen(
+            string.IsNullOrWhiteSpace(path) || live != "1",
+            "Set VCMATS_VATSYS_PROFILE and VCMATS_LIVE_FEED=1 to run this test. It contacts VATSIM's public data feed.");
+
+        using var feed = new VatsimDataFeedSource();
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = feed;
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        await viewModel.LoadProfileAsync(path!);
+
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(viewModel.Tracks);
+        SaveIfRequested(Capture(window), "published-live-traffic.png");
+
+        // Sydney's terminal area is where Australian traffic is densest.
+        var busy = viewModel.Positions.FirstOrDefault(p => p.Position.Name.Contains("Sydney", StringComparison.OrdinalIgnoreCase)
+                                                           && p.Position.Type == Core.Datasets.PositionType.ASD);
+        if (busy is not null)
+        {
+            viewModel.SelectedPosition = busy;
+            SaveIfRequested(Capture(window), "published-live-traffic-sydney.png");
         }
     }
 

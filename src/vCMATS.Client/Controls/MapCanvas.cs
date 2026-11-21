@@ -12,7 +12,7 @@ namespace vCMATS.Client.Controls;
 /// Draws dataset maps on a pannable, zoomable Mercator view. This is the
 /// background layer of the situation display; it knows nothing about traffic.
 /// </summary>
-public sealed class MapCanvas : Control
+public sealed partial class MapCanvas : Control
 {
     public static readonly StyledProperty<Dataset?> DatasetProperty =
         AvaloniaProperty.Register<MapCanvas, Dataset?>(nameof(Dataset));
@@ -31,17 +31,19 @@ public sealed class MapCanvas : Control
     private static readonly Typeface LabelTypeface = new(FontFamily.Default);
 
     private readonly Dictionary<MapDefinition, MapGeometry> _geometry = [];
-    private readonly Dictionary<(string Text, IBrush Brush), FormattedText> _text = [];
+    private readonly Dictionary<(string Text, IBrush Brush, double Size), FormattedText> _text = [];
 
     // The view: the world position at the middle of the control, and how many
     // nautical miles its width spans.
     private Point _centre = Projection.ToWorld(new Coordinate(-25, 134));
     private double _range = 2600;
     private Point? _dragFrom;
+    private Point? _pressedAt;
 
     static MapCanvas()
     {
-        AffectsRender<MapCanvas>(DatasetProperty, VisibleMapsProperty);
+        AffectsRender<MapCanvas>(
+            DatasetProperty, VisibleMapsProperty, TracksProperty, VectorMinutesProperty, HistoryDotsProperty);
         ClipToBoundsProperty.OverrideDefaultValue<MapCanvas>(true);
     }
 
@@ -113,16 +115,14 @@ public sealed class MapCanvas : Control
         var view = new Rect(Bounds.Size);
         context.FillRectangle(BrushFor(dataset?.FindColour("ASDBackground")) ?? FallbackBackground, view);
 
-        var maps = VisibleMaps;
-        if (dataset is null || maps is null || maps.Count == 0) return;
-
         var scale = Scale;
         var labelBudget = MaxLabelsPerFrame;
         var visible = view.Inflate(40);
 
-        foreach (var map in dataset.InDrawOrder(maps))
+        var maps = dataset is null ? null : VisibleMaps;
+        foreach (var map in maps is null ? [] : dataset!.InDrawOrder(maps))
         {
-            var brush = BrushFor(dataset.ColourFor(map)) ?? FallbackMapBrush;
+            var brush = BrushFor(dataset!.ColourFor(map)) ?? FallbackMapBrush;
             var geometry = GetGeometry(map);
 
             // Shapes are stored relative to the map's own origin and placed
@@ -148,6 +148,8 @@ public sealed class MapCanvas : Control
             DrawSymbols(context, map, brush, scale, visible);
             DrawLabels(context, map, brush, scale, visible, ref labelBudget);
         }
+
+        DrawTracks(context, dataset, scale, visible);
 
         var readout = Text($"RNG {_range:0.#} NM", Brushes.White);
         context.DrawText(readout, new Point(8, Bounds.Height - readout.Height - 6));
@@ -283,14 +285,14 @@ public sealed class MapCanvas : Control
         return new Point(x, y);
     }
 
-    private FormattedText Text(string value, IBrush brush)
+    private FormattedText Text(string value, IBrush brush, double size = LabelSize)
     {
-        if (!_text.TryGetValue((value, brush), out var text))
+        if (!_text.TryGetValue((value, brush, size), out var text))
         {
             text = new FormattedText(
-                value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, LabelSize, brush);
+                value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, size, brush);
             if (_text.Count > 60000) _text.Clear();
-            _text[(value, brush)] = text;
+            _text[(value, brush, size)] = text;
         }
 
         return text;
@@ -331,14 +333,18 @@ public sealed class MapCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        _dragFrom = e.GetPosition(this);
+        _dragFrom = _pressedAt = e.GetPosition(this);
         e.Pointer.Capture(this);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_dragFrom is not { } from) return;
+        if (_dragFrom is not { } from)
+        {
+            UpdateHover(e.GetPosition(this));
+            return;
+        }
 
         var to = e.GetPosition(this);
         var scale = Scale;
@@ -350,8 +356,25 @@ public sealed class MapCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        _dragFrom = null;
+        var releasedAt = e.GetPosition(this);
+        var pressedAt = _pressedAt;
+        _dragFrom = _pressedAt = null;
         e.Pointer.Capture(null);
+
+        // A press and release in one spot is a click; anything more was a drag of the map.
+        if (pressedAt is { } start
+            && Math.Abs(releasedAt.X - start.X) < 4
+            && Math.Abs(releasedAt.Y - start.Y) < 4
+            && TrackAt(releasedAt) is { } track)
+        {
+            TrackClicked?.Invoke(track, releasedAt);
+        }
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        UpdateHover(new Point(-1, -1));
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

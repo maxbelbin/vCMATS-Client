@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using vCMATS.Client.Controls;
 using vCMATS.Client.Core.Geo;
 using vCMATS.Client.ViewModels;
 
@@ -14,10 +16,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Attach(DataContext as MainViewModel);
+        Map.TrackClicked += OnTrackClicked;
     }
 
     /// <summary>The map display.</summary>
-    public Controls.MapCanvas MapView => Map;
+    public MapCanvas MapView => Map;
 
     private void Attach(MainViewModel? viewModel)
     {
@@ -27,6 +30,22 @@ public partial class MainWindow : Window
     }
 
     private void OnViewRequested(Coordinate centre, double range) => Map.ShowView(centre, range);
+
+    /// <summary>Opens the callsign menu for a track: the actions that apply to that one flight.</summary>
+    private void OnTrackClicked(DisplayTrack track, Point at)
+    {
+        if (_viewModel is not { } viewModel) return;
+
+        var callsign = track.Track.Callsign;
+        var assumed = viewModel.IsAssumed(callsign);
+
+        var title = new MenuItem { Header = callsign, IsEnabled = false };
+        var assume = new MenuItem { Header = assumed ? "De-assume" : "Assume" };
+        assume.Click += (_, _) => viewModel.SetAssumed(callsign, !assumed);
+
+        var menu = new ContextMenu { ItemsSource = new object[] { title, new Separator(), assume } };
+        menu.Open(Map);
+    }
 
     private async void OnOpenProfileClick(object? sender, RoutedEventArgs e)
     {

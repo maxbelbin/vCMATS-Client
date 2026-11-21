@@ -21,6 +21,10 @@ Checked against the VATPAC Australia dataset, AIRAC 2611b
 
 Every one of the 145 positions paints without error.
 
+Two other profiles, NAT and ATOP Oakland, also load without errors, but they
+lean on navigation data that is not part of the profile; see
+[Open questions](#open-questions).
+
 ## What is read
 
 | File | What vCMATS takes from it |
@@ -131,10 +135,27 @@ update server vatSys uses, but fetching from it, or redistributing a dataset,
 needs the agreement of whoever publishes it. The Australia dataset repository
 carries no licence.
 
-**Points outside the profile.** vatSys falls back to a worldwide navigation
-database that ships with it when a name is not in `Airspace.xml`. vCMATS has
-no such database, so those few points (`LEBOD` above) are skipped. Routes that
-leave the division's airspace will need one.
+**Points that are not in the profile.** This is the largest gap. When a name
+is not in a profile's `Airspace.xml`, vatSys looks it up in a worldwide
+navigation database kept in `Documents/vatSys Files/NavData`, in Navigraph's
+FSBuild text format. vCMATS does not read that database, so such points are
+skipped. How much that matters depends on the profile:
+
+| Profile | Map points given by name that the profile itself does not define |
+| --- | --- |
+| Australia | 1 |
+| NAT (Gander and Shanwick) | about 1,470 |
+| ATOP Oakland | about 2,740, because the profile defines no fixes at all |
+
+So the Australia dataset is self-contained, and the other two draw their
+coordinate-based maps but lose most named points and airway lines.
+
+The database that ships with vatSys is Navigraph data and its licence forbids
+redistributing it, so vCMATS cannot bundle it. The realistic options are to
+read the same FSBuild-format folder when the user has one (their vatSys
+install, or their own Navigraph subscription), or to build the lookup from an
+open source of fixes and navaids. Until one is chosen, profiles other than
+Australia are only partly usable.
 
 **Plugins.** The `Plugins` folder holds .NET Framework libraries built against
 vatSys's own Windows-only interface. vCMATS cannot load them. Anything a

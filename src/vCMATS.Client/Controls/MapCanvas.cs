@@ -1,0 +1,462 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using vCMATS.Client.Core.Datasets;
+using vCMATS.Client.Core.Geo;
+
+namespace vCMATS.Client.Controls;
+
+/// <summary>
+/// Draws dataset maps on a pannable, zoomable Mercator view. This is the
+/// background layer of the situation display; it knows nothing about traffic.
+/// </summary>
+public sealed class MapCanvas : Control
+{
+    public static readonly StyledProperty<Dataset?> DatasetProperty =
+        AvaloniaProperty.Register<MapCanvas, Dataset?>(nameof(Dataset));
+
+    public static readonly StyledProperty<IReadOnlyList<MapDefinition>?> VisibleMapsProperty =
+        AvaloniaProperty.Register<MapCanvas, IReadOnlyList<MapDefinition>?>(nameof(VisibleMaps));
+
+    private const double MinRange = 0.25;
+    private const double MaxRange = 6000;
+    private const double SymbolSize = 4;
+    private const double LabelSize = 11;
+    private const int MaxLabelsPerFrame = 2500;
+
+    private static readonly IBrush FallbackBackground = new SolidColorBrush(Color.FromRgb(127, 127, 127));
+    private static readonly IBrush FallbackMapBrush = new SolidColorBrush(Color.FromRgb(90, 90, 90));
+    private static readonly Typeface LabelTypeface = new(FontFamily.Default);
+
+    private readonly Dictionary<MapDefinition, MapGeometry> _geometry = [];
+    private readonly Dictionary<(string Text, IBrush Brush), FormattedText> _text = [];
+
+    // The view: the world position at the middle of the control, and how many
+    // nautical miles its width spans.
+    private Point _centre = Projection.ToWorld(new Coordinate(-25, 134));
+    private double _range = 2600;
+    private Point? _dragFrom;
+
+    static MapCanvas()
+    {
+        AffectsRender<MapCanvas>(DatasetProperty, VisibleMapsProperty);
+        ClipToBoundsProperty.OverrideDefaultValue<MapCanvas>(true);
+    }
+
+    public Dataset? Dataset
+    {
+        get => GetValue(DatasetProperty);
+        set => SetValue(DatasetProperty, value);
+    }
+
+    public IReadOnlyList<MapDefinition>? VisibleMaps
+    {
+        get => GetValue(VisibleMapsProperty);
+        set => SetValue(VisibleMapsProperty, value);
+    }
+
+    /// <summary>Width of the view in nautical miles.</summary>
+    public double Range => _range;
+
+    /// <summary>Position at the middle of the view.</summary>
+    public Coordinate Centre => Projection.ToCoordinate(_centre);
+
+    /// <summary>Moves the view to a position and range, as when a controller opens a position.</summary>
+    public void ShowView(Coordinate centre, double range)
+    {
+        _centre = Projection.ToWorld(centre);
+        _range = Math.Clamp(range, MinRange, MaxRange);
+        InvalidateVisual();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == DatasetProperty)
+        {
+            _geometry.Clear();
+            _text.Clear();
+        }
+    }
+
+    /// <summary>Pixels per world unit (a degree of longitude) at the current view.</summary>
+    private double Scale
+    {
+        get
+        {
+            var width = Math.Max(Bounds.Width, 1);
+            var cosLatitude = Math.Cos(double.DegreesToRadians(Centre.Latitude));
+            return width * 60 * Math.Max(cosLatitude, 0.01) / _range;
+        }
+    }
+
+    private Point ToScreen(Coordinate coordinate, double scale)
+    {
+        var world = Projection.ToWorld(coordinate);
+        return new Point(
+            (world.X + WholeTurnsTowardsCentre(world.X) - _centre.X) * scale + Bounds.Width / 2,
+            (world.Y - _centre.Y) * scale + Bounds.Height / 2);
+    }
+
+    /// <summary>
+    /// How far to shift a longitude, in whole turns, so that it is drawn on
+    /// the side of the 180° meridian nearest the middle of the view.
+    /// </summary>
+    private double WholeTurnsTowardsCentre(double longitude) =>
+        Math.Round((_centre.X - longitude) / 360) * 360;
+
+    public override void Render(DrawingContext context)
+    {
+        var dataset = Dataset;
+        var view = new Rect(Bounds.Size);
+        context.FillRectangle(BrushFor(dataset?.FindColour("ASDBackground")) ?? FallbackBackground, view);
+
+        var maps = VisibleMaps;
+        if (dataset is null || maps is null || maps.Count == 0) return;
+
+        var scale = Scale;
+        var labelBudget = MaxLabelsPerFrame;
+        var visible = view.Inflate(40);
+
+        foreach (var map in dataset.InDrawOrder(maps))
+        {
+            var brush = BrushFor(dataset.ColourFor(map)) ?? FallbackMapBrush;
+            var geometry = GetGeometry(map);
+
+            // Shapes are stored relative to the map's own origin and placed
+            // with a transform, so panning and zooming never rebuild them.
+            var originX = geometry.Origin.X + WholeTurnsTowardsCentre(geometry.Origin.X);
+            var transform = Matrix.CreateTranslation(originX - _centre.X, geometry.Origin.Y - _centre.Y)
+                          * Matrix.CreateScale(scale, scale)
+                          * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2);
+
+            using (context.PushTransform(transform))
+            {
+                if (geometry.Infill is not null) context.DrawGeometry(brush, null, geometry.Infill);
+
+                foreach (var group in geometry.Lines)
+                {
+                    // Dividing by the scale keeps strokes a constant width on screen.
+                    var pen = new Pen(brush, group.Width / scale, DashFor(group.Pattern));
+                    context.DrawGeometry(null, pen, group.Geometry);
+                }
+            }
+
+            DrawRunways(context, map, brush, scale);
+            DrawSymbols(context, map, brush, scale, visible);
+            DrawLabels(context, map, brush, scale, visible, ref labelBudget);
+        }
+
+        var readout = Text($"RNG {_range:0.#} NM", Brushes.White);
+        context.DrawText(readout, new Point(8, Bounds.Height - readout.Height - 6));
+    }
+
+    private void DrawRunways(DrawingContext context, MapDefinition map, IBrush brush, double scale)
+    {
+        if (map.Runways.Count == 0) return;
+
+        var runwayPen = new Pen(brush, 2);
+        var centrelinePen = new Pen(brush, 1, DashStyle.Dash);
+        foreach (var runway in map.Runways)
+        {
+            if (runway.Thresholds.Count == 2)
+            {
+                context.DrawLine(
+                    runwayPen,
+                    ToScreen(runway.Thresholds[0].Position, scale),
+                    ToScreen(runway.Thresholds[1].Position, scale));
+            }
+
+            foreach (var threshold in runway.Thresholds)
+            {
+                if (threshold is { CentrelineTrack: { } track, CentrelineLength: > 0 and var length })
+                {
+                    context.DrawLine(
+                        centrelinePen,
+                        ToScreen(threshold.Position, scale),
+                        ToScreen(threshold.Position.Offset(track, length), scale));
+                }
+            }
+        }
+    }
+
+    private void DrawSymbols(DrawingContext context, MapDefinition map, IBrush brush, double scale, Rect visible)
+    {
+        if (map.Symbols.Count == 0) return;
+
+        var outline = new Pen(brush, 1);
+        foreach (var symbols in map.Symbols)
+        {
+            foreach (var point in symbols.Points)
+            {
+                var at = ToScreen(point, scale);
+                if (visible.Contains(at)) DrawSymbol(context, symbols.Type, at, brush, outline);
+            }
+        }
+    }
+
+    private static void DrawSymbol(DrawingContext context, SymbolType type, Point at, IBrush brush, Pen outline)
+    {
+        const double s = SymbolSize;
+        switch (type)
+        {
+            case SymbolType.SolidSquare:
+                context.FillRectangle(brush, new Rect(at.X - s, at.Y - s, s * 2, s * 2));
+                break;
+
+            case SymbolType.HollowSquare:
+                context.DrawRectangle(null, outline, new Rect(at.X - s, at.Y - s, s * 2, s * 2));
+                break;
+
+            case SymbolType.SolidTriangle or SymbolType.SolidTriangleWithBorder:
+            case SymbolType.HollowTriangle or SymbolType.HollowTriangleWithBorder:
+            {
+                var triangle = new StreamGeometry();
+                using (var sink = triangle.Open())
+                {
+                    sink.BeginFigure(new Point(at.X, at.Y - s), isFilled: true);
+                    sink.LineTo(new Point(at.X + s, at.Y + s));
+                    sink.LineTo(new Point(at.X - s, at.Y + s));
+                    sink.EndFigure(isClosed: true);
+                }
+
+                var solid = type is SymbolType.SolidTriangle or SymbolType.SolidTriangleWithBorder;
+                context.DrawGeometry(solid ? brush : null, outline, triangle);
+                break;
+            }
+
+            case SymbolType.Reticle or SymbolType.MalteseCross:
+                context.DrawLine(outline, new Point(at.X - s, at.Y), new Point(at.X + s, at.Y));
+                context.DrawLine(outline, new Point(at.X, at.Y - s), new Point(at.X, at.Y + s));
+                break;
+
+            case SymbolType.SolidStar:
+                context.DrawEllipse(brush, null, at, s, s);
+                break;
+
+            // Stars, hexagons and the patterned circles are drawn as plain
+            // circles until the symbol set is finished.
+            default:
+                context.DrawEllipse(null, outline, at, s, s);
+                break;
+        }
+    }
+
+    private void DrawLabels(
+        DrawingContext context, MapDefinition map, IBrush brush, double scale, Rect visible, ref int budget)
+    {
+        foreach (var labels in map.Labels)
+        {
+            var orientation = labels.Orientation ?? LabelOrientation.NE;
+            foreach (var label in labels.Items)
+            {
+                if (budget <= 0) return;
+
+                var at = ToScreen(label.Position, scale);
+                if (!visible.Contains(at)) continue;
+
+                budget--;
+                var text = Text(label.Text, brush);
+                context.DrawText(text, PlaceLabel(at, text, orientation));
+            }
+        }
+    }
+
+    /// <summary>Puts a label on the stated side of its point. Westerly sides right-align; southerly sides hang below.</summary>
+    private static Point PlaceLabel(Point at, FormattedText text, LabelOrientation orientation)
+    {
+        const double gap = 6;
+        var x = orientation switch
+        {
+            LabelOrientation.NW or LabelOrientation.W or LabelOrientation.SW => at.X - gap - text.Width,
+            LabelOrientation.N or LabelOrientation.S => at.X - text.Width / 2,
+            _ => at.X + gap,
+        };
+        var y = orientation switch
+        {
+            LabelOrientation.SE or LabelOrientation.S or LabelOrientation.SW => at.Y + gap,
+            LabelOrientation.E or LabelOrientation.W => at.Y - text.Height / 2,
+            _ => at.Y - gap - text.Height,
+        };
+        return new Point(x, y);
+    }
+
+    private FormattedText Text(string value, IBrush brush)
+    {
+        if (!_text.TryGetValue((value, brush), out var text))
+        {
+            text = new FormattedText(
+                value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelTypeface, LabelSize, brush);
+            if (_text.Count > 60000) _text.Clear();
+            _text[(value, brush)] = text;
+        }
+
+        return text;
+    }
+
+    private readonly Dictionary<DatasetColour, IBrush> _brushes = [];
+
+    private IBrush? BrushFor(DatasetColour? colour)
+    {
+        if (colour is null) return null;
+        if (!_brushes.TryGetValue(colour, out var brush))
+        {
+            _brushes[colour] = brush = new SolidColorBrush(Color.FromRgb(colour.R, colour.G, colour.B)).ToImmutable();
+        }
+
+        return brush;
+    }
+
+    private static IDashStyle? DashFor(LinePattern pattern) => pattern switch
+    {
+        LinePattern.Dashed => DashStyle.Dash,
+        LinePattern.Dotted => DashStyle.Dot,
+        LinePattern.Broken => new DashStyle([8, 4], 0),
+        LinePattern.Hash => new DashStyle([1, 4], 0),
+        _ => null,
+    };
+
+    private MapGeometry GetGeometry(MapDefinition map)
+    {
+        if (!_geometry.TryGetValue(map, out var geometry))
+        {
+            _geometry[map] = geometry = MapGeometry.Build(map);
+        }
+
+        return geometry;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        _dragFrom = e.GetPosition(this);
+        e.Pointer.Capture(this);
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_dragFrom is not { } from) return;
+
+        var to = e.GetPosition(this);
+        var scale = Scale;
+        _centre = new Point(_centre.X - (to.X - from.X) / scale, _centre.Y - (to.Y - from.Y) / scale);
+        _dragFrom = to;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        _dragFrom = null;
+        e.Pointer.Capture(null);
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+
+        // Zoom about the pointer: the place under it stays under it.
+        var pointer = e.GetPosition(this);
+        var offset = new Point(pointer.X - Bounds.Width / 2, pointer.Y - Bounds.Height / 2);
+        var before = Scale;
+        var anchor = new Point(_centre.X + offset.X / before, _centre.Y + offset.Y / before);
+
+        _range = Math.Clamp(_range * Math.Pow(0.85, e.Delta.Y), MinRange, MaxRange);
+
+        var after = Scale;
+        _centre = new Point(anchor.X - offset.X / after, anchor.Y - offset.Y / after);
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    /// <summary>Web Mercator in degrees: X is longitude, Y grows southwards so it matches the screen.</summary>
+    private static class Projection
+    {
+        private const double MaxLatitude = 85;
+
+        public static Point ToWorld(Coordinate coordinate)
+        {
+            var latitude = double.DegreesToRadians(Math.Clamp(coordinate.Latitude, -MaxLatitude, MaxLatitude));
+            return new Point(
+                coordinate.Longitude,
+                -double.RadiansToDegrees(Math.Log(Math.Tan(Math.PI / 4 + latitude / 2))));
+        }
+
+        public static Coordinate ToCoordinate(Point world) => new(
+            double.RadiansToDegrees(2 * Math.Atan(Math.Exp(double.DegreesToRadians(-world.Y))) - Math.PI / 2),
+            world.X);
+    }
+
+    /// <summary>A map's lines and fills, projected once and kept.</summary>
+    private sealed record MapGeometry(Point Origin, IReadOnlyList<LineGroup> Lines, Geometry? Infill)
+    {
+        public static MapGeometry Build(MapDefinition map)
+        {
+            // Coordinates are stored relative to the map's first point.
+            // Rendering works in single precision, and absolute degrees do
+            // not leave enough digits for airport-scale detail.
+            var first = map.Lines.SelectMany(l => l.Points)
+                .Concat(map.Infills.SelectMany(i => i.Points))
+                .Cast<Coordinate?>()
+                .FirstOrDefault();
+            var origin = first is { } point ? Projection.ToWorld(point) : default;
+
+            var groups = new List<LineGroup>();
+            foreach (var group in map.Lines
+                         .Where(l => l.Pattern != LinePattern.None)
+                         .GroupBy(l => (l.Pattern, l.Width)))
+            {
+                var geometry = new StreamGeometry();
+                using (var sink = geometry.Open())
+                {
+                    foreach (var line in group) AddFigure(sink, line.Points, origin, closed: false);
+                }
+
+                groups.Add(new LineGroup(group.Key.Pattern, group.Key.Width, geometry));
+            }
+
+            StreamGeometry? infill = null;
+            if (map.Infills.Count > 0)
+            {
+                infill = new StreamGeometry();
+                using var sink = infill.Open();
+                foreach (var area in map.Infills) AddFigure(sink, area.Points, origin, closed: true);
+            }
+
+            return new MapGeometry(origin, groups, infill);
+        }
+
+        private static void AddFigure(
+            StreamGeometryContext sink, IReadOnlyList<Coordinate> points, Point origin, bool closed)
+        {
+            var dense = GreatCircle.Densify(points);
+            if (dense.Count < 2) return;
+
+            // A leg that crosses the 180° meridian jumps from +180 to -180.
+            // Carrying the longitude on past 180 keeps the line in one piece
+            // instead of drawing it the long way round the world.
+            var previous = Relative(dense[0], origin, nearX: 0);
+            sink.BeginFigure(previous, isFilled: closed);
+            for (var i = 1; i < dense.Count; i++)
+            {
+                previous = Relative(dense[i], origin, nearX: previous.X);
+                sink.LineTo(previous);
+            }
+
+            sink.EndFigure(isClosed: closed);
+        }
+
+        private static Point Relative(Coordinate coordinate, Point origin, double nearX)
+        {
+            var world = Projection.ToWorld(coordinate);
+            var x = world.X - origin.X;
+            x += Math.Round((nearX - x) / 360) * 360;
+            return new Point(x, world.Y - origin.Y);
+        }
+    }
+
+    private sealed record LineGroup(LinePattern Pattern, double Width, Geometry Geometry);
+}

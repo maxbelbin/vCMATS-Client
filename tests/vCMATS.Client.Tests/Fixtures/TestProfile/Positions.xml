@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Positions>
+  <Position Name="YTST" Type="ASMGCS" ASMGCSAirport="YTST" DefaultCenter="-10.250000+122.000000" DefaultRange="2" MagneticVariation="-8" Rotation="-90">
+    <Maps>
+      <Map Name="Town/GROUND" />
+    </Maps>
+  </Position>
+  <Group Name="Enroute">
+    <Position Name="Testland Centre" Type="ASD" DefaultCenter="-100000.0000+1220000.0000" DefaultRange="400" VisibilityRange="600">
+      <Sectors>
+        <Sector Name="TST" />
+        <Sector Name="TWR" />
+      </Sectors>
+      <Maps>
+        <Map Name="COAST" />
+        <Map Name="town/ground" />
+        <Map Name="NOT_A_MAP" />
+      </Maps>
+      <Strips Mode="State" Sort="Time">
+        <Window Type="State" State="Jurisdiction" Visible="true" />
+      </Strips>
+      <CFL QuickLevel="25000" />
+    </Position>
+  </Group>
+</Positions>

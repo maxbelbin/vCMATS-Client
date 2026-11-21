@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RestrictedAreas>
+  <Areas>
+    <RestrictedArea Type="Restricted" Name="R101 TESTVILLE" AltitudeFloor="0" AltitudeCeiling="3000" DAIWEnabled="true" LinePattern="Dotted">
+      <Area>-104000.000+1213000.000/
+-104000.000+1214000.000/
+-105000.000+1214000.000/
+-105000.000+1213000.000/
+-104000.000+1213000.000</Area>
+      <Activations>
+        <Activation H24="false" Start="2230" End="1030" />
+      </Activations>
+    </RestrictedArea>
+    <Areas>
+      <RestrictedArea Type="Danger" Name="D202 NESTED" AltitudeFloor="1500" AltitudeCeiling="13500" DAIWEnabled="false" LinePattern="Solid">
+        <Area>-10.9+121.0/-10.9+121.1/-11.0+121.1</Area>
+        <Activations>
+          <Activation H24="true" Start="0000" End="0000" />
+        </Activations>
+      </RestrictedArea>
+    </Areas>
+  </Areas>
+</RestrictedAreas>

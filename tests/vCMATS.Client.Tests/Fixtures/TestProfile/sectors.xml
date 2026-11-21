@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Named in lower case on purpose: vatSys expects Sectors.xml, and the reader
+     must still find this on a case-sensitive file system. -->
+<Sectors xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Sector FullName="Testland Centre" Frequency="128.850" Callsign="TL-TST_CTR" Name="TST">
+    <Volumes>TST</Volumes>
+    <ResponsibleSectors>TWR,GHOST</ResponsibleSectors>
+  </Sector>
+  <Sector FullName="Testville Tower" Frequency="118.100" Callsign="TL_TWR" Name="TWR" DisplayInSectorsWindow="False" DisplayInHandoffWindow="false">
+    <Volumes>TSTTWR</Volumes>
+  </Sector>
+</Sectors>

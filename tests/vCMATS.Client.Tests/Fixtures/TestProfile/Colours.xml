@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Colours xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Colour id="ASDBackground">
+    <Use>ASD Backgrounds</Use>
+    <Name>MidGrey</Name>
+    <R>127</R>
+    <G>127</G>
+    <B>127</B>
+  </Colour>
+  <Colour id="PrimaryMap">
+    <Use>System Maps</Use>
+    <Name>DarkGrey</Name>
+    <R>90</R>
+    <G>90</G>
+    <B>90</B>
+  </Colour>
+  <Colour id="SecondaryMap">
+    <Use>Alternative System Map</Use>
+    <Name>BlueGrey</Name>
+    <R>145</R>
+    <G>178</G>
+    <B>177</B>
+  </Colour>
+  <Colour id="GroundRunway">
+    <Use>A-SMGCS Runway</Use>
+    <Name>DarkDarkGrey</Name>
+    <R>40</R>
+    <G>40</G>
+    <B>40</B>
+  </Colour>
+  <Colour id="Custom">
+    <Use>Runway Crossing</Use>
+    <Name>Hot</Name>
+    <R>255</R>
+    <G>0</G>
+    <B>0</B>
+  </Colour>
+  <Colour id="Broken">
+    <Use>Missing a channel</Use>
+    <Name>Oops</Name>
+    <R>1</R>
+    <G>2</G>
+  </Colour>
+</Colours>

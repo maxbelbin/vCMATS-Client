@@ -16,7 +16,8 @@ from one codebase.
 
 - VATSIM network and voice code lives in `vCMATS-Network` and is consumed
   here as a dependency.
-- Airspace and map data lives in `vCMATS-Data` and is loaded at runtime.
+- Airspace and map data. The client reads the vatSys profile a division
+  already publishes; see [Datasets](#datasets).
 - Anything served over HTTP lives in `vCMATS-API`.
 
 ## Stack
@@ -27,6 +28,21 @@ from one codebase.
 | UI | [Avalonia](https://avaloniaui.net/) 12, which draws the same interface on every platform |
 | View models | CommunityToolkit.Mvvm |
 | Tests | xUnit v3, with Avalonia's headless platform for UI tests |
+
+## Datasets
+
+vCMATS uses vatSys datasets directly, so divisions keep the format and the
+tools they already have. Point the client at a profile folder and it reads
+the airspace, maps, colours, sectors, positions, restricted areas and radars
+from it without changing anything.
+
+On start-up the client looks for a profile in its own data folder under
+`Profiles`, then in `Documents/vatSys Files/Profiles`, which is where vatSys
+keeps them on Windows. **Open profile** loads one from anywhere else.
+
+The whole VATPAC Australia dataset loads in about a third of a second.
+[docs/vatsys-datasets.md](docs/vatsys-datasets.md) has the detail: what is
+read, what is not yet, the format rules, and the open questions.
 
 ## Supported platforms
 
@@ -40,9 +56,10 @@ from one codebase.
 
 | Path | Contents |
 | --- | --- |
-| `src/vCMATS.Client/` | The Avalonia application: windows, views, view models |
+| `src/vCMATS.Client/` | The Avalonia application: windows, views, view models, the map display |
 | `src/vCMATS.Client.Core/` | Platform-neutral logic with no UI dependency |
-| `tests/vCMATS.Client.Tests/` | Unit tests and headless UI tests |
+| `src/vCMATS.Client.Core/Datasets/` | The dataset model, and the vatSys profile reader under `VatSys/` |
+| `tests/vCMATS.Client.Tests/` | Unit tests and headless UI tests, with an invented profile as the fixture |
 | `docs/` | Design notes specific to the client |
 | `.github/workflows/ci.yml` | Build and test on all three operating systems |
 
@@ -90,6 +107,9 @@ allowance ten times faster than Linux, and Windows twice as fast.
 
 ## Not done yet
 
+- Everything beyond showing a dataset's maps: no network connection, traffic,
+  flight data or controller tools yet.
+- Downloading a dataset. A profile has to be on the machine already.
 - Installers and auto-update. The published builds are plain folders.
 - macOS app bundle, code signing and notarisation. Without these, macOS will
   warn before running the build.
@@ -103,7 +123,7 @@ allowance ten times faster than Linux, and Windows twice as fast.
 | --- | --- |
 | [vCMATS-Client](https://github.com/vCMATS/vCMATS-Client) | The controller client: situation display, flight data, tools, installer and updater |
 | [vCMATS-Network](https://github.com/vCMATS/vCMATS-Network) | VATSIM connectivity: network session, authentication and voice |
-| [vCMATS-Data](https://github.com/vCMATS/vCMATS-Data) | Airspace, sector, position and map datasets the client loads |
+| [vCMATS-Data](https://github.com/vCMATS/vCMATS-Data) | Dataset compatibility notes and any data vatSys profiles do not carry |
 | [vCMATS-API](https://github.com/vCMATS/vCMATS-API) | Backend services the client and website talk to |
 | [vCMATS-Website](https://github.com/vCMATS/vCMATS-Website) | Public website: landing page, downloads, accounts |
 | [vCMATS-Docs](https://github.com/vCMATS/vCMATS-Docs) | User manual and developer documentation |

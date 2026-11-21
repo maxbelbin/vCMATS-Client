@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Upper-case extension and the British spelling of Centre, both on purpose. -->
+<Maps>
+  <Map Type="Ground_RWY" Name="GROUND" Priority="1" Centre="-10.250000+122.000000" CustomColourName="Hot" Pattern="Dotted">
+    <Runway Name="09/27">
+      <Threshold Name="09" Position="-10.250000+121.983000" ExtendedCentrelineTrack="270.0" ExtendedCentrelineLength="10" ExtendedCentrelineTickInterval="1" />
+      <Threshold Name="27" Position="-10.250000+122.017000" />
+    </Runway>
+    <Infill Name="apron">
+      <Point>-10.2510+121.9990/ -10.2510+122.0010/ -10.2520+122.0010/ -10.2520+121.9990</Point>
+    </Infill>
+    <Line Name="inherits_pattern">-10.2500+121.9830/-10.2500+122.0170</Line>
+  </Map>
+  <Map Type="Mystery" Name="UNKNOWN_TYPE">
+    <Line>ALPHA/BRAVO</Line>
+  </Map>
+  <Map Type="System" Name="GROUND">
+    <Line>ALPHA/BRAVO</Line>
+  </Map>
+</Maps>

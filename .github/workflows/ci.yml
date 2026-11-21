@@ -37,6 +37,18 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore
       - run: dotnet build --configuration Release --no-restore
+      # Fetches a published vatSys dataset so the reader is also checked
+      # against real data, on the one runner with a case-sensitive file
+      # system. The data is read and thrown away, never stored. If it cannot
+      # be fetched, those tests skip themselves.
+      - name: Fetch a published dataset
+        if: runner.os == 'Linux'
+        run: |
+          if git clone --quiet --depth 1 https://github.com/vatSys/australia-dataset.git "$RUNNER_TEMP/australia-dataset"; then
+            echo "VCMATS_VATSYS_PROFILE=$RUNNER_TEMP/australia-dataset" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Could not fetch the dataset; the published-profile tests will be skipped."
+          fi
       - run: dotnet test --configuration Release --no-build
 
   # Produces a self-contained build per target. Runs only for version tags and

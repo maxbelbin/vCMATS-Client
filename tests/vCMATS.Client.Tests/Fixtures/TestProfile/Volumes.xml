@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Volumes>
+  <Boundary Name="TEST_CTA">
+    -090000.000+1190000.000/
+    -090000.000+1250000.000/
+    -110000.000+1250000.000/
+    -110000.000+1190000.000/
+    -090000.000+1190000.000
+  </Boundary>
+  <Boundary Name="TEST_CTR">-10.2+121.9/-10.2+122.1/-10.3+122.1/-10.3+121.9/-10.2+121.9</Boundary>
+  <Volume Name="TST" LowerLimit="8500" UpperLimit="60000">
+    <Boundaries>TEST_CTA</Boundaries>
+  </Volume>
+  <Volume Name="TSTTWR" LowerLimit="0" UpperLimit="2500">
+    <Boundaries>TEST_CTR,NO_SUCH_BOUNDARY</Boundaries>
+  </Volume>
+</Volumes>

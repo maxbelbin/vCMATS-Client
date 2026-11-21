@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- A made-up profile in the vatSys format, used only by the tests. None of it is real airspace. -->
+<Profile Name="Testland" FullName="Testland (YTST)">
+	<Version AIRAC="2601" Revision="a" PublishDate="20260101" UpdateURL="https://example.invalid/data/Testland" />
+	<Servers>
+		<VATSIMStatus url="https://example.invalid/status" />
+		<G2G url="voice.example.invalid" port="64738" />
+	</Servers>
+</Profile>

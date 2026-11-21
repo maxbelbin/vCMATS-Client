@@ -21,10 +21,11 @@ public partial class App : Application
             var paths = AppPaths.ForCurrentUser();
             paths.EnsureCreated();
 
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = new MainViewModel(paths),
-            };
+            var viewModel = new MainViewModel(paths);
+            desktop.MainWindow = new MainWindow { DataContext = viewModel };
+
+            // Runs on after the window is up; any failure ends up in the status line.
+            _ = viewModel.LoadDefaultProfileAsync();
         }
 
         base.OnFrameworkInitializationCompleted();

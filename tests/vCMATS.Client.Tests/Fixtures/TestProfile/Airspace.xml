@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Airspace>
+  <Airways>
+    <Airway Name="Z1">ALPHA/ BRAVO/ TWN VOR/ CHARL/ DELTA</Airway>
+  </Airways>
+  <Intersections>
+    <Point Name="ALPHA" Type="Fix">-100000.000+1200000.000</Point>
+    <Point Name="BRAVO" Type="Fix">-100000.000+1210000.000</Point>
+    <Point Name="CHARL" Type="Fix">-100000.000+1230000.000</Point>
+    <Point Name="DELTA" Type="Fix">-100000.000+1240000.000</Point>
+    <!-- Two navaids share a name, as real ones do. -->
+    <Point Name="TWN" Type="Navaid" NavaidType="VOR" Frequency="112.100">-100000.000+1220000.000</Point>
+    <Point Name="TWN" Type="Navaid" NavaidType="NDB" Frequency="350.000">-103000.000+1220000.000</Point>
+    <!-- Two fixes share a name, a long way apart. -->
+    <Point Name="DUPE" Type="Fix">-110000.000+1220000.000</Point>
+    <Point Name="DUPE" Type="Fix">-400000.000+1500000.000</Point>
+    <Point Name="BROKE" Type="Fix">not-a-position</Point>
+  </Intersections>
+  <Airports>
+    <Airport ICAO="YTST" FullName="Testville" Position="-101500.000+1220000.000" Elevation="120">
+      <Runway Name="09" Position="-101500.000+1215900.000" />
+      <Runway Name="27" Position="-101500.000+1220100.000" />
+    </Airport>
+    <Airport ICAO="YNOE" FullName="No Elevation" Position="-120000.000+1250000.000" />
+  </Airports>
+</Airspace>

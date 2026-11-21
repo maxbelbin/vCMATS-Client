@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Radars>
+  <Radar Name="Testville TAR" Type="PRI" Elevation="108" MaxRange="80">
+    <Lat>-10.25</Lat>
+    <Long>122.0</Long>
+  </Radar>
+  <Radar Name="No Position" Type="ADSB" Elevation="0" MaxRange="250">
+    <Lat>-10.25</Lat>
+  </Radar>
+</Radars>

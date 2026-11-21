@@ -1,0 +1,44 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Maps>
+  <Map Type="System" Name="COAST" Priority="2" Center="-100000.000+1220000.000">
+    <!-- One line, three coordinate precisions: seconds, decimal minutes, decimal degrees. -->
+    <Line Name="FORMATS" Pattern="Dashed" Width="1.5">
+        -100000.000+1200000.000/
+        -1000.00+12100.00/
+        -10.000000+122.000000
+    </Line>
+    <!-- Points given as child elements, by name, mixed with a coordinate. -->
+    <Line>
+      <Point>ALPHA/BRAVO</Point>
+      <!-- a comment between points -->
+      <Point>-10.5+121.5</Point>
+    </Line>
+    <!-- A stretch of an airway, written backwards. -->
+    <Line Name="AIRWAY">CHARL.Z1.ALPHA/DELTA</Line>
+    <!-- A bad coordinate and an unknown name are skipped; the rest of the line survives. -->
+    <Line Name="DAMAGED">ALPHA/--100000.00+1210000.00/NOWHERE/BRAVO</Line>
+    <!-- Only one usable point: not a line. -->
+    <Line Name="TOO_SHORT">ALPHA/NOWHERE</Line>
+    <Symbol Type="HollowTriangle">
+      <Point>ALPHA</Point>
+      <Point>TWN VOR</Point>
+      <Point>TWN NDB</Point>
+    </Symbol>
+    <Symbol Type="NotASymbol">
+      <Point>ALPHA</Point>
+    </Symbol>
+    <Label HasLeader="False" LabelOrientation="NW">
+      <Point Name="Alpha point">ALPHA</Point>
+      <Point>BRAVO</Point>
+    </Label>
+    <Label>
+      <Point Name="EAST GATE">TWN VOR090010</Point>
+      <Point Name="NORTH GATE">TWN000060</Point>
+      <Point Name="NEAREST">DUPE</Point>
+      <Point Name="FIELD">YTST</Point>
+    </Label>
+  </Map>
+  <Map Type="System2" Name="NO_CENTRE">
+    <Line>DUPE/ALPHA</Line>
+  </Map>
+</Maps>

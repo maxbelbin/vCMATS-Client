@@ -1,48 +1,63 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:vCMATS.Client.ViewModels"
+        xmlns:controls="using:vCMATS.Client.Controls"
+        xmlns:datasets="using:vCMATS.Client.Core.Datasets"
         x:Class="vCMATS.Client.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Width="900" Height="560"
-        MinWidth="640" MinHeight="400"
-        Title="vCMATS">
+        Width="1280" Height="800"
+        MinWidth="800" MinHeight="500"
+        Title="{Binding Title}">
 
-    <StackPanel Margin="32" Spacing="20">
-        <StackPanel Spacing="4">
-            <TextBlock Text="vCMATS" FontSize="28" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Version, StringFormat='Version {0}'}" Opacity="0.7" />
-        </StackPanel>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="8">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Left" Content="Open profile…" Click="OnOpenProfileClick"
+                        IsEnabled="{Binding !IsLoading}" />
+                <ComboBox DockPanel.Dock="Left" Margin="8,0" MinWidth="280"
+                          PlaceholderText="Position"
+                          ItemsSource="{Binding Positions}"
+                          SelectedItem="{Binding SelectedPosition}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PositionItemViewModel">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding About}" Opacity="0.6"
+                           VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
 
-        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-            <Grid.Styles>
-                <Style Selector="TextBlock">
-                    <Setter Property="Margin" Value="0,4,24,4" />
-                </Style>
-                <Style Selector="TextBlock.label">
-                    <Setter Property="Opacity" Value="0.7" />
-                </Style>
-                <Style Selector="SelectableTextBlock">
-                    <Setter Property="Margin" Value="0,4" />
-                    <Setter Property="TextWrapping" Value="Wrap" />
-                </Style>
-            </Grid.Styles>
+        <Expander DockPanel.Dock="Bottom" HorizontalAlignment="Stretch"
+                  Header="{Binding DiagnosticsHeader}" IsVisible="{Binding HasDiagnostics}">
+            <ListBox ItemsSource="{Binding Diagnostics}" MaxHeight="180">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="datasets:DatasetDiagnostic">
+                        <TextBlock TextWrapping="Wrap">
+                            <Run Text="{Binding File}" FontWeight="SemiBold" />
+                            <Run Text="{Binding Message}" />
+                        </TextBlock>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Expander>
 
-            <TextBlock Grid.Row="0" Classes="label" Text="Platform" />
-            <SelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Platform}" />
-            <TextBlock Grid.Row="1" Classes="label" Text="Operating system" />
-            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding OsDescription}" />
-            <TextBlock Grid.Row="2" Classes="label" Text="Runtime identifier" />
-            <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RuntimeIdentifier}" />
-            <TextBlock Grid.Row="3" Classes="label" Text="Runtime" />
-            <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Runtime}" />
-            <TextBlock Grid.Row="4" Classes="label" Text="Settings folder" />
-            <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Paths.Config}" />
-            <TextBlock Grid.Row="5" Classes="label" Text="Data folder" />
-            <SelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Paths.Data}" />
-            <TextBlock Grid.Row="6" Classes="label" Text="Cache folder" />
-            <SelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Paths.Cache}" />
-            <TextBlock Grid.Row="7" Classes="label" Text="Log folder" />
-            <SelectableTextBlock Grid.Row="7" Grid.Column="1" Text="{Binding Paths.Logs}" />
-        </Grid>
-    </StackPanel>
+        <ListBox DockPanel.Dock="Left" Width="280" ItemsSource="{Binding Maps}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:MapItemViewModel">
+                    <!-- The name goes in a TextBlock: as plain content, an
+                         underscore would be taken as an access-key marker. -->
+                    <CheckBox IsChecked="{Binding IsVisible}">
+                        <TextBlock Text="{Binding Id}" />
+                    </CheckBox>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <controls:MapCanvas x:Name="Map"
+                            Dataset="{Binding Dataset}"
+                            VisibleMaps="{Binding VisibleMaps}" />
+    </DockPanel>
 </Window>

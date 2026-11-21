@@ -1,7 +1,8 @@
 # vCMATS-Client
 
 The vCMATS controller client: the desktop application a controller runs to
-work a position on the VATSIM network.
+work a position on the VATSIM network. It runs on Windows, Linux and macOS
+from one codebase.
 
 ## Scope
 
@@ -18,12 +19,83 @@ work a position on the VATSIM network.
 - Airspace and map data lives in `vCMATS-Data` and is loaded at runtime.
 - Anything served over HTTP lives in `vCMATS-API`.
 
+## Stack
+
+| | |
+| --- | --- |
+| Language and runtime | C# on .NET 10 |
+| UI | [Avalonia](https://avaloniaui.net/) 12, which draws the same interface on every platform |
+| View models | CommunityToolkit.Mvvm |
+| Tests | xUnit v3, with Avalonia's headless platform for UI tests |
+
+## Supported platforms
+
+| Platform | Targets |
+| --- | --- |
+| Windows 10 and 11 | `win-x64`, `win-arm64` |
+| Linux | `linux-x64`, `linux-arm64` |
+| macOS | `osx-arm64` (Apple silicon), `osx-x64` (Intel) |
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `src/` | Application source |
+| `src/vCMATS.Client/` | The Avalonia application: windows, views, view models |
+| `src/vCMATS.Client.Core/` | Platform-neutral logic with no UI dependency |
+| `tests/vCMATS.Client.Tests/` | Unit tests and headless UI tests |
 | `docs/` | Design notes specific to the client |
+| `.github/workflows/ci.yml` | Build and test on all three operating systems |
+
+## Build and run
+
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), then:
+
+```sh
+dotnet run --project src/vCMATS.Client
+dotnet test
+```
+
+To produce a self-contained build for one target, which needs no .NET install
+on the machine that runs it:
+
+```sh
+dotnet publish src/vCMATS.Client -c Release -r linux-x64 --self-contained -o out/linux-x64
+```
+
+Any target can be published from any operating system.
+
+## Writing code that works everywhere
+
+- Get directories from `AppPaths`. It follows each system's convention:
+  `%APPDATA%` and `%LOCALAPPDATA%` on Windows, `~/Library` on macOS, and the
+  XDG directories on Linux. Do not build these paths by hand.
+- Join paths with `Path.Combine`, never with a literal `\` or `/`.
+- Treat file names as case-sensitive. Linux is, and Windows and macOS usually
+  are not, so a wrong-case name works on your machine and fails on another.
+- Keep operating-system calls out of `vCMATS.Client.Core`. When a feature
+  needs one, define an interface in Core and implement it per platform.
+- Check `PlatformInfo.Current` rather than calling `OperatingSystem` directly,
+  so the supported set stays in one place.
+- Do not add a package that only works on one platform without a fallback for
+  the others. Audio and global hotkeys are the usual offenders.
+
+## Continuous integration
+
+Every push to `main` and every pull request builds and tests on Windows,
+Ubuntu and macOS. Version tags (`v*`) and manual runs also publish
+self-contained builds for all six targets as workflow artifacts.
+
+While this repository is private, macOS runners use the Actions minute
+allowance ten times faster than Linux, and Windows twice as fast.
+
+## Not done yet
+
+- Installers and auto-update. The published builds are plain folders.
+- macOS app bundle, code signing and notarisation. Without these, macOS will
+  warn before running the build.
+- Windows code signing.
+- Linux packages (AppImage, deb, Flatpak).
+- Application icon.
 
 ## Related repositories
 
@@ -36,8 +108,3 @@ work a position on the VATSIM network.
 | [vCMATS-Website](https://github.com/vCMATS/vCMATS-Website) | Public website: landing page, downloads, accounts |
 | [vCMATS-Docs](https://github.com/vCMATS/vCMATS-Docs) | User manual and developer documentation |
 | [.github](https://github.com/vCMATS/.github) | Organisation profile and shared community files |
-
-## Status
-
-Staged as an empty base. The technology stack, build steps and licence have
-not been decided yet; record them here when they are.

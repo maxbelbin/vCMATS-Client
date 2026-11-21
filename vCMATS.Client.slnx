@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/vCMATS.Client.Core/vCMATS.Client.Core.csproj" />
+    <Project Path="src/vCMATS.Client/vCMATS.Client.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/vCMATS.Client.Tests/vCMATS.Client.Tests.csproj" />
+  </Folder>
+</Solution>

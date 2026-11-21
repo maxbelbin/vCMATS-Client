@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # Builds and runs the tests natively on each operating system. This is what
+  # proves a change works everywhere, so all three must stay green.
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
+      - run: dotnet build --configuration Release --no-restore
+      - run: dotnet test --configuration Release --no-build
+
+  # Produces a self-contained build per target. Runs only for version tags and
+  # manual runs, because the artifacts are large. .NET cross-publishes, so one
+  # Linux runner builds every target.
+  publish:
+    name: Publish (${{ matrix.rid }})
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Publish
+        run: >
+          dotnet publish src/vCMATS.Client/vCMATS.Client.csproj
+          --configuration Release
+          --runtime ${{ matrix.rid }}
+          --self-contained
+          --output out/${{ matrix.rid }}
+      # Archived here rather than by upload-artifact, which drops the
+      # executable bit that the Linux and macOS builds need.
+      - name: Archive
+        run: |
+          if [[ "${{ matrix.rid }}" == win-* ]]; then
+            (cd "out/${{ matrix.rid }}" && zip -qr "../../vCMATS-${{ matrix.rid }}.zip" .)
+          else
+            tar -czf "vCMATS-${{ matrix.rid }}.tar.gz" -C "out/${{ matrix.rid }}" .
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vCMATS-${{ matrix.rid }}
+          path: |
+            vCMATS-${{ matrix.rid }}.zip
+            vCMATS-${{ matrix.rid }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

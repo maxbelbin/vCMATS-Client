@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Platform-neutral code only: nothing in this project may reference Avalonia
+       or call an operating-system API directly. -->
+
+</Project>

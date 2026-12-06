@@ -43,6 +43,9 @@ keeps them on Windows. **Open profile** loads one from anywhere else.
 The whole VATPAC Australia dataset loads in about a third of a second.
 [docs/vatsys-datasets.md](docs/vatsys-datasets.md) has the detail: what is
 read, what is not yet, the format rules, and the open questions.
+[docs/dataset-maintainers.md](docs/dataset-maintainers.md) is for the people
+who maintain those profiles, and sets the rule that published datasets are
+never committed to this repository.
 
 ## Traffic and interface
 
@@ -77,8 +80,10 @@ what can and cannot be taken from it and tracks progress feature by feature.
 | `src/vCMATS.Client.Core/Traffic/` | Tracks, and the reader for VATSIM's public data feed |
 | `src/vCMATS.Client.Core/Hmi/` | Interface rules that need no screen, such as what a tag says |
 | `tests/vCMATS.Client.Tests/` | Unit tests and headless UI tests, with an invented profile as the fixture |
-| `docs/` | Design notes specific to the client |
+| `docs/` | Design notes and dataset maintainer notes |
+| `tools/check-names.sh` | Fails on file names that do not work on every operating system |
 | `.github/workflows/ci.yml` | Build and test on all three operating systems |
+| `.github/workflows/names.yml` | Runs the file name check on every push, docs included |
 
 ## Build and run
 
@@ -141,7 +146,6 @@ allowance ten times faster than Linux, and Windows twice as fast.
 | --- | --- |
 | [vCMATS-Client](https://github.com/vCMATS/vCMATS-Client) | The controller client: situation display, flight data, tools, installer and updater |
 | [vCMATS-Network](https://github.com/vCMATS/vCMATS-Network) | VATSIM connectivity: network session, authentication and voice |
-| [vCMATS-Data](https://github.com/vCMATS/vCMATS-Data) | Dataset compatibility notes and any data vatSys profiles do not carry |
 | [vCMATS-API](https://github.com/vCMATS/vCMATS-API) | Backend services the client and website talk to |
 | [vCMATS-Website](https://github.com/vCMATS/vCMATS-Website) | Public website: landing page, downloads, accounts |
 | [vCMATS-Docs](https://github.com/vCMATS/vCMATS-Docs) | User manual and developer documentation |

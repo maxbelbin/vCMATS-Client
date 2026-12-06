@@ -3,16 +3,17 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using vCMATS.Client.Core.Datasets;
 using vCMATS.Client.Core.Geo;
 
 namespace vCMATS.Client.Controls;
 
 /// <summary>
-/// Draws dataset maps on a pannable, zoomable Mercator view. This is the
-/// background layer of the situation display; it knows nothing about traffic.
+/// Draws dataset maps and traffic on a pannable, zoomable Mercator view.
 /// </summary>
-public sealed partial class MapCanvas : Control
+public sealed partial class MapCanvas : Grid
 {
     public static readonly StyledProperty<Dataset?> DatasetProperty =
         AvaloniaProperty.Register<MapCanvas, Dataset?>(nameof(Dataset));
@@ -32,6 +33,11 @@ public sealed partial class MapCanvas : Control
 
     private readonly Dictionary<MapDefinition, MapGeometry> _geometry = [];
     private readonly Dictionary<(string Text, IBrush Brush, double Size), FormattedText> _text = [];
+    private readonly BackgroundLayer _background;
+    private readonly TrafficLayer _traffic;
+    private readonly BitmapCache _backgroundCache = new() { SnapsToDevicePixels = true };
+    private readonly DispatcherTimer _viewSettled = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    private StreamGeometry? _triangleSymbol;
 
     // The view: the world position at the middle of the control, and how many
     // nautical miles its width spans.
@@ -42,9 +48,21 @@ public sealed partial class MapCanvas : Control
 
     static MapCanvas()
     {
-        AffectsRender<MapCanvas>(
-            DatasetProperty, VisibleMapsProperty, TracksProperty, VectorMinutesProperty, HistoryDotsProperty);
         ClipToBoundsProperty.OverrideDefaultValue<MapCanvas>(true);
+    }
+
+    public MapCanvas()
+    {
+        _background = new BackgroundLayer(this)
+        {
+            CacheMode = _backgroundCache,
+            IsHitTestVisible = false,
+        };
+        _traffic = new TrafficLayer(this) { IsHitTestVisible = false };
+        _viewSettled.Tick += (_, _) => RestoreBackgroundCache();
+        Background = Brushes.Transparent;
+        Children.Add(_background);
+        Children.Add(_traffic);
     }
 
     public Dataset? Dataset
@@ -70,7 +88,7 @@ public sealed partial class MapCanvas : Control
     {
         _centre = Projection.ToWorld(centre);
         _range = Math.Clamp(range, MinRange, MaxRange);
-        InvalidateVisual();
+        InvalidateView();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -80,7 +98,49 @@ public sealed partial class MapCanvas : Control
         {
             _geometry.Clear();
             _text.Clear();
+            InvalidateView();
         }
+        else if (change.Property == VisibleMapsProperty)
+        {
+            _background.InvalidateVisual();
+        }
+        else if (change.Property == TracksProperty || change.Property == VectorMinutesProperty
+            || change.Property == HistoryDotsProperty)
+        {
+            _traffic.InvalidateVisual();
+        }
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        InvalidateView();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        RestoreBackgroundCache();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void InvalidateView()
+    {
+        if (this.IsAttachedToVisualTree())
+        {
+            // Rebuilding a bitmap on every pan or zoom frame adds a full render pass.
+            _background.CacheMode = null;
+            _viewSettled.Stop();
+            _viewSettled.Start();
+        }
+
+        _background.InvalidateVisual();
+        _traffic.InvalidateVisual();
+    }
+
+    private void RestoreBackgroundCache()
+    {
+        _viewSettled.Stop();
+        _background.CacheMode = _backgroundCache;
     }
 
     /// <summary>Pixels per world unit (a degree of longitude) at the current view.</summary>
@@ -109,28 +169,34 @@ public sealed partial class MapCanvas : Control
     private double WholeTurnsTowardsCentre(double longitude) =>
         Math.Round((_centre.X - longitude) / 360) * 360;
 
-    public override void Render(DrawingContext context)
+    private void DrawMaps(DrawingContext context)
     {
         var dataset = Dataset;
         var view = new Rect(Bounds.Size);
         context.FillRectangle(BrushFor(dataset?.FindColour("ASDBackground")) ?? FallbackBackground, view);
 
+        if (dataset is null || VisibleMaps is not { } maps) return;
+
         var scale = Scale;
         var labelBudget = MaxLabelsPerFrame;
         var visible = view.Inflate(40);
+        var worldWidth = view.Width / scale;
+        var worldHeight = view.Height / scale;
 
-        var maps = dataset is null ? null : VisibleMaps;
-        foreach (var map in maps is null ? [] : dataset!.InDrawOrder(maps))
+        foreach (var map in dataset.InDrawOrder(maps))
         {
-            var brush = BrushFor(dataset!.ColourFor(map)) ?? FallbackMapBrush;
+            var brush = BrushFor(dataset.ColourFor(map)) ?? FallbackMapBrush;
             var geometry = GetGeometry(map);
 
             // Shapes are stored relative to the map's own origin and placed
             // with a transform, so panning and zooming never rebuild them.
             var originX = geometry.Origin.X + WholeTurnsTowardsCentre(geometry.Origin.X);
-            var transform = Matrix.CreateTranslation(originX - _centre.X, geometry.Origin.Y - _centre.Y)
+            var offsetX = originX - _centre.X;
+            var offsetY = geometry.Origin.Y - _centre.Y;
+            var localView = new Rect(-offsetX - worldWidth / 2, -offsetY - worldHeight / 2, worldWidth, worldHeight);
+            var transform = Matrix.CreateTranslation(offsetX, offsetY)
                           * Matrix.CreateScale(scale, scale)
-                          * Matrix.CreateTranslation(Bounds.Width / 2, Bounds.Height / 2);
+                          * Matrix.CreateTranslation(view.Width / 2, view.Height / 2);
 
             using (context.PushTransform(transform))
             {
@@ -138,9 +204,25 @@ public sealed partial class MapCanvas : Control
 
                 foreach (var group in geometry.Lines)
                 {
+                    if (group.Width <= 0) continue;
+
                     // Dividing by the scale keeps strokes a constant width on screen.
-                    var pen = new Pen(brush, group.Width / scale, DashFor(group.Pattern));
-                    context.DrawGeometry(null, pen, group.Geometry);
+                    var pen = new Pen(brush, group.Width / scale, group.DashStyle);
+                    // Include the stroke and its joins when testing the path bounds.
+                    var strokeView = localView.Inflate(pen.Thickness * pen.MiterLimit + 1 / scale);
+                    foreach (var path in group.Paths)
+                    {
+                        if (!strokeView.Intersects(path.Bounds)) continue;
+
+                        if (path.Vertices is { } vertices && !strokeView.Contains(path.Bounds))
+                        {
+                            DrawClippedLine(context, pen, vertices, strokeView);
+                        }
+                        else
+                        {
+                            context.DrawGeometry(null, pen, path.Geometry);
+                        }
+                    }
                 }
             }
 
@@ -148,11 +230,11 @@ public sealed partial class MapCanvas : Control
             DrawSymbols(context, map, brush, scale, visible);
             DrawLabels(context, map, brush, scale, visible, ref labelBudget);
         }
+    }
 
-        DrawTracks(context, dataset, scale, visible);
-
-        var readout = Text($"RNG {_range:0.#} NM", Brushes.White);
-        context.DrawText(readout, new Point(8, Bounds.Height - readout.Height - 6));
+    private sealed class BackgroundLayer(MapCanvas owner) : Control
+    {
+        public override void Render(DrawingContext context) => owner.DrawMaps(context);
     }
 
     private void DrawRunways(DrawingContext context, MapDefinition map, IBrush brush, double scale)
@@ -199,7 +281,7 @@ public sealed partial class MapCanvas : Control
         }
     }
 
-    private static void DrawSymbol(DrawingContext context, SymbolType type, Point at, IBrush brush, Pen outline)
+    private void DrawSymbol(DrawingContext context, SymbolType type, Point at, IBrush brush, Pen outline)
     {
         const double s = SymbolSize;
         switch (type)
@@ -215,17 +297,13 @@ public sealed partial class MapCanvas : Control
             case SymbolType.SolidTriangle or SymbolType.SolidTriangleWithBorder:
             case SymbolType.HollowTriangle or SymbolType.HollowTriangleWithBorder:
             {
-                var triangle = new StreamGeometry();
-                using (var sink = triangle.Open())
+                var solid = type is SymbolType.SolidTriangle or SymbolType.SolidTriangleWithBorder;
+                var triangle = _triangleSymbol ??= CreateTriangleSymbol();
+                using (context.PushTransform(Matrix.CreateTranslation(at.X, at.Y)))
                 {
-                    sink.BeginFigure(new Point(at.X, at.Y - s), isFilled: true);
-                    sink.LineTo(new Point(at.X + s, at.Y + s));
-                    sink.LineTo(new Point(at.X - s, at.Y + s));
-                    sink.EndFigure(isClosed: true);
+                    context.DrawGeometry(solid ? brush : null, outline, triangle);
                 }
 
-                var solid = type is SymbolType.SolidTriangle or SymbolType.SolidTriangleWithBorder;
-                context.DrawGeometry(solid ? brush : null, outline, triangle);
                 break;
             }
 
@@ -244,6 +322,17 @@ public sealed partial class MapCanvas : Control
                 context.DrawEllipse(null, outline, at, s, s);
                 break;
         }
+    }
+
+    private static StreamGeometry CreateTriangleSymbol()
+    {
+        var triangle = new StreamGeometry();
+        using var sink = triangle.Open();
+        sink.BeginFigure(new Point(0, -SymbolSize), isFilled: true);
+        sink.LineTo(new Point(SymbolSize, SymbolSize));
+        sink.LineTo(new Point(-SymbolSize, SymbolSize));
+        sink.EndFigure(isClosed: true);
+        return triangle;
     }
 
     private void DrawLabels(
@@ -350,7 +439,7 @@ public sealed partial class MapCanvas : Control
         var scale = Scale;
         _centre = new Point(_centre.X - (to.X - from.X) / scale, _centre.Y - (to.Y - from.Y) / scale);
         _dragFrom = to;
-        InvalidateVisual();
+        InvalidateView();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -391,7 +480,7 @@ public sealed partial class MapCanvas : Control
 
         var after = Scale;
         _centre = new Point(anchor.X - offset.X / after, anchor.Y - offset.Y / after);
-        InvalidateVisual();
+        InvalidateView();
         e.Handled = true;
     }
 
@@ -432,13 +521,14 @@ public sealed partial class MapCanvas : Control
                          .Where(l => l.Pattern != LinePattern.None)
                          .GroupBy(l => (l.Pattern, l.Width)))
             {
-                var geometry = new StreamGeometry();
-                using (var sink = geometry.Open())
-                {
-                    foreach (var line in group) AddFigure(sink, line.Points, origin, closed: false);
-                }
-
-                groups.Add(new LineGroup(group.Key.Pattern, group.Key.Width, geometry));
+                // Keep solid lines batched. Track patterned lines individually
+                // so their off-screen portions don't generate strokes and gaps.
+                var dashStyle = DashFor(group.Key.Pattern);
+                var paths = dashStyle is null
+                    ? [BuildSolidPath(group, origin)]
+                    : group.Where(line => line.Points.Count >= 2)
+                        .Select(line => BuildPatternedPath(line, origin)).ToArray();
+                groups.Add(new LineGroup(group.Key.Width, dashStyle, paths));
             }
 
             StreamGeometry? infill = null;
@@ -446,40 +536,75 @@ public sealed partial class MapCanvas : Control
             {
                 infill = new StreamGeometry();
                 using var sink = infill.Open();
-                foreach (var area in map.Infills) AddFigure(sink, area.Points, origin, closed: true);
+                foreach (var area in map.Infills) AddFigure(sink, ProjectFigure(area.Points, origin), closed: true);
             }
 
             return new MapGeometry(origin, groups, infill);
         }
 
-        private static void AddFigure(
-            StreamGeometryContext sink, IReadOnlyList<Coordinate> points, Point origin, bool closed)
+        private static LinePath BuildSolidPath(IEnumerable<MapLine> lines, Point origin)
         {
-            var dense = GreatCircle.Densify(points);
-            if (dense.Count < 2) return;
+            var geometry = new StreamGeometry();
+            using (var sink = geometry.Open())
+            {
+                foreach (var line in lines) AddFigure(sink, ProjectFigure(line.Points, origin), closed: false);
+            }
 
+            return new LinePath(geometry.Bounds, geometry, null);
+        }
+
+        private static LinePath BuildPatternedPath(MapLine line, Point origin)
+        {
+            var points = ProjectFigure(line.Points, origin);
+            var vertices = new LineVertex[points.Length];
+            vertices[0] = new LineVertex(points[0], 0);
+            for (var i = 1; i < points.Length; i++)
+            {
+                var leg = points[i] - points[i - 1];
+                var distance = vertices[i - 1].Distance + double.Hypot(leg.X, leg.Y);
+                vertices[i] = new LineVertex(points[i], distance);
+            }
+
+            var geometry = new StreamGeometry();
+            using (var sink = geometry.Open())
+            {
+                AddFigure(sink, points, closed: false);
+            }
+
+            return new LinePath(geometry.Bounds, geometry, vertices);
+        }
+
+        private static Point[] ProjectFigure(IReadOnlyList<Coordinate> points, Point origin)
+        {
             // A leg that crosses the 180° meridian jumps from +180 to -180.
             // Carrying the longitude on past 180 keeps the line in one piece
             // instead of drawing it the long way round the world.
-            var previous = Relative(dense[0], origin, nearX: 0);
-            sink.BeginFigure(previous, isFilled: closed);
-            for (var i = 1; i < dense.Count; i++)
+            var dense = GreatCircle.Densify(points);
+            var projected = new Point[dense.Count];
+            double nearX = 0;
+            for (var i = 0; i < dense.Count; i++)
             {
-                previous = Relative(dense[i], origin, nearX: previous.X);
-                sink.LineTo(previous);
+                var world = Projection.ToWorld(dense[i]);
+                var x = world.X - origin.X;
+                x += Math.Round((nearX - x) / 360) * 360;
+                projected[i] = new Point(x, world.Y - origin.Y);
+                nearX = x;
             }
 
-            sink.EndFigure(isClosed: closed);
-        }
-
-        private static Point Relative(Coordinate coordinate, Point origin, double nearX)
-        {
-            var world = Projection.ToWorld(coordinate);
-            var x = world.X - origin.X;
-            x += Math.Round((nearX - x) / 360) * 360;
-            return new Point(x, world.Y - origin.Y);
+            return projected;
         }
     }
 
-    private sealed record LineGroup(LinePattern Pattern, double Width, Geometry Geometry);
+    private static void AddFigure(StreamGeometryContext sink, IReadOnlyList<Point> points, bool closed)
+    {
+        if (points.Count < 2) return;
+
+        sink.BeginFigure(points[0], isFilled: closed);
+        for (var i = 1; i < points.Count; i++) sink.LineTo(points[i]);
+        sink.EndFigure(isClosed: closed);
+    }
+
+    private sealed record LineGroup(double Width, IDashStyle? DashStyle, IReadOnlyList<LinePath> Paths);
+    private readonly record struct LinePath(Rect Bounds, Geometry Geometry, LineVertex[]? Vertices);
+    private readonly record struct LineVertex(Point Position, double Distance);
 }

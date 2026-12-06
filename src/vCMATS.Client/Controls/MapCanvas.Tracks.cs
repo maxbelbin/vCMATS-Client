@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using vCMATS.Client.Core.Datasets;
 using vCMATS.Client.Core.Hmi;
@@ -61,6 +62,18 @@ public sealed partial class MapCanvas
 
     /// <summary>The callsign of the track the pointer is over, if any.</summary>
     public string? HoveredCallsign => _hoverCallsign;
+
+    private sealed class TrafficLayer(MapCanvas owner) : Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            var view = new Rect(Bounds.Size);
+            owner.DrawTracks(context, owner.Dataset, owner.Scale, view.Inflate(40));
+
+            var readout = owner.Text($"RNG {owner.Range:0.#} NM", Brushes.White);
+            context.DrawText(readout, new Point(8, view.Height - readout.Height - 6));
+        }
+    }
 
     private void DrawTracks(DrawingContext context, Dataset? dataset, double scale, Rect visible)
     {
@@ -163,6 +176,6 @@ public sealed partial class MapCanvas
         if (string.Equals(callsign, _hoverCallsign, StringComparison.OrdinalIgnoreCase)) return;
 
         _hoverCallsign = callsign;
-        InvalidateVisual();
+        _traffic.InvalidateVisual();
     }
 }

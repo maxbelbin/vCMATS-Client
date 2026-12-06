@@ -1,11 +1,14 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using vCMATS.Client.Controls;
+using vCMATS.Client.Core.Datasets;
+using vCMATS.Client.Core.Datasets.VatSys;
 using vCMATS.Client.Core.Geo;
 using vCMATS.Client.Core.Hmi;
 using vCMATS.Client.Core.Platform;
@@ -93,6 +96,47 @@ public class MainWindowTests
         // Lines, a fill, symbols and text bring colours that a blank display lacks.
         Assert.True(DistinctColours(painted) > empty, "Loading a profile did not change what was drawn.");
         SaveIfRequested(painted, "testland.png");
+    }
+
+    [AvaloniaFact]
+    public void Dashes_stay_aligned_as_an_off_screen_boundary_is_panned_across_the_dateline()
+    {
+        var dataset = VatSysProfileLoader.Load(VatSysProfileLoaderTests.FixturePath).Dataset;
+        var boundary = new MapDefinition(
+            "Boundary", "", "Boundary", MapType.System, 0, null, null,
+            [new MapLine(null, LinePattern.Dashed, 2, [new Coordinate(0, 174), new Coordinate(0, -174)])],
+            [], [], [], [], "Boundary.xml");
+        var map = new MapCanvas { Dataset = dataset, VisibleMaps = [boundary] };
+        var window = new Window { Width = 640, Height = 480, Content = map };
+
+        map.ShowView(new Coordinate(0, 160), 60);
+        window.Show();
+        using var empty = Capture(window);
+        var withoutBoundary = DistinctColours(empty);
+
+        // At the equator, range 60 spans one degree of longitude. Move by a
+        // whole number of pixels so the same dashes can be compared after panning.
+        const int shift = 37;
+        var halfShiftDegrees = shift / map.Bounds.Width / 2;
+        map.ShowView(new Coordinate(0, 180 - halfShiftDegrees), 60);
+        using var west = Capture(window);
+        Assert.True(DistinctColours(west) > withoutBoundary);
+
+        map.ShowView(new Coordinate(0, -180 + halfShiftDegrees), 60);
+        using var east = Capture(window);
+        Assert.True(DistinctColours(east) > withoutBoundary);
+        var centre = map.TranslatePoint(new Point(map.Bounds.Width / 2, map.Bounds.Height / 2), window)!.Value;
+        var westPixels = ReadPixelRow(west, (int)centre.Y);
+        var eastPixels = ReadPixelRow(east, (int)centre.Y);
+        const int sampleWidth = 160;
+        var start = (int)centre.X - sampleWidth / 2;
+        Assert.True(westPixels.Skip(start + shift).Take(sampleWidth).Distinct().Count() > 1);
+        var matching = Enumerable.Range(start, sampleWidth).Count(x => westPixels[x + shift] == eastPixels[x]);
+        Assert.True(matching >= sampleWidth * 0.95, "The dash phase changed after panning.");
+
+        map.ShowView(new Coordinate(0, -160), 60);
+        using var away = Capture(window);
+        Assert.Equal(withoutBoundary, DistinctColours(away));
     }
 
     [AvaloniaFact]
@@ -314,7 +358,7 @@ public class MainWindowTests
         }
     }
 
-    private static WriteableBitmap Capture(MainWindow window)
+    private static WriteableBitmap Capture(Window window)
     {
         Dispatcher.UIThread.RunJobs();
         return window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
@@ -332,6 +376,14 @@ public class MainWindowTests
         }
 
         return colours.Count;
+    }
+
+    private static int[] ReadPixelRow(WriteableBitmap frame, int y)
+    {
+        using var buffer = frame.Lock();
+        var pixels = new int[buffer.Size.Width];
+        Marshal.Copy(buffer.Address + y * buffer.RowBytes, pixels, 0, pixels.Length);
+        return pixels;
     }
 
     /// <summary>Set VCMATS_SCREENSHOT_DIR to keep what the tests painted, for a look by eye.</summary>

@@ -99,7 +99,10 @@ jobs:
             Start-Sleep -Seconds 4
             if ($launcher.HasExited) { throw "The launcher exited with code $($launcher.ExitCode)." }
           } finally {
-            if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id }
+            if (!$launcher.HasExited) {
+              Stop-Process -Id $launcher.Id
+              $launcher.WaitForExit()
+            }
           }
 
           $uninstaller = Join-Path $installPath 'Uninstall.exe'

@@ -71,11 +71,39 @@ for public sources and current feature coverage, and the
 | Linux | `linux-x64`, `linux-arm64` |
 | macOS | `osx-arm64` (Apple silicon), `osx-x64` (Intel) |
 
+## Windows launcher and setup
+
+Run `vCMATS-Setup-win-x64.exe` on an x64 Windows PC, then open **vCMATS
+Launcher** from the Start menu or desktop. Setup installs for the current
+user and includes a self-contained copy of the client. The launcher checks
+for a newer stable release when it starts. Choose **Install update** when
+one is available, or **Launch vCMATS** to use the installed version,
+including when the update service is unavailable.
+
+The Windows update channel is the [maxbelbin/vCMATS-Client releases page](https://github.com/maxbelbin/vCMATS-Client/releases).
+The launcher checks the Windows ZIP against GitHub's SHA-256 digest before
+installing it. It keeps the bundled client and installs updates in separate
+version folders. Profiles and user settings live outside the application
+folders and are preserved during setup and uninstall.
+
+Building the Windows setup and update ZIP on Linux requires the .NET 10 SDK,
+NSIS and `zip`.
+
+```sh
+bash tools/installer/build-win-x64.sh 0.1.0
+```
+
+The setup and update assets are written to `out/installer`. The
+[launcher workflow](.github/workflows/launcher-release.yml) can build test
+packages manually. A published stable `vMAJOR.MINOR.PATCH` release in the
+fork gets verified Windows assets attached by the workflow.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `src/vCMATS.Client/` | The Avalonia application: windows, views, view models, the map display |
+| `src/vCMATS.Launcher/` | Windows launcher interface and client update engine |
 | `src/vCMATS.Client.Core/` | Platform-neutral logic with no UI dependency |
 | `src/vCMATS.Client.Core/Datasets/` | The dataset model, and the vatSys profile reader under `VatSys/` |
 | `src/vCMATS.Client.Core/Traffic/` | Tracks, and the reader for VATSIM's public data feed |
@@ -135,7 +163,8 @@ allowance ten times faster than Linux, and Windows twice as fast.
 - Offline scenarios, flight data records, strips and coordination. See the
   [roadmap](docs/roadmap.md).
 - Downloading a dataset. A profile has to be on the machine already.
-- Installers and auto-update. The published builds are plain folders.
+- Installers and automatic updates for Linux and macOS, and native ARM64
+  setup for Windows. The launcher's Windows setup and update channel use x64.
 - macOS app bundle, code signing and notarisation. Without these, macOS will
   warn before running the build.
 - Windows code signing.

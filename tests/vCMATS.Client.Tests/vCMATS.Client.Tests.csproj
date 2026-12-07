@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\vCMATS.Client\vCMATS.Client.csproj" />
     <ProjectReference Include="..\..\src\vCMATS.Client.Core\vCMATS.Client.Core.csproj" />
+    <ProjectReference Include="..\..\src\vCMATS.Launcher\vCMATS.Launcher.csproj" />
   </ItemGroup>
 
   <ItemGroup>

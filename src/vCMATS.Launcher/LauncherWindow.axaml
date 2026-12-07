@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="vCMATS.Launcher.LauncherWindow"
+        Title="vCMATS Launcher"
+        Width="500" SizeToContent="Height"
+        CanResize="False" WindowStartupLocation="CenterScreen"
+        Background="#111922" Foreground="#EDF3FA">
+    <StackPanel Margin="26,24" Spacing="18">
+        <StackPanel Spacing="4">
+            <TextBlock Text="vCMATS" FontWeight="SemiBold" FontSize="32" />
+            <TextBlock x:Name="VersionLabel" Text="Finding installed client…"
+                       Foreground="#A9B8C9" FontSize="13" />
+        </StackPanel>
+
+        <Border Background="#1A2533" BorderBrush="#303E4F" BorderThickness="1"
+                Padding="16" CornerRadius="8">
+            <StackPanel Spacing="7">
+                <TextBlock x:Name="StatusTitle" Text="Checking for updates…"
+                           AutomationProperties.LiveSetting="Polite"
+                           FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap" />
+                <TextBlock x:Name="StatusDetail" Foreground="#B9C7D7"
+                           TextWrapping="Wrap" IsVisible="False" />
+                <ProgressBar x:Name="UpdateProgressBar" Height="4" Margin="0,5,0,0"
+                             Minimum="0" Maximum="1" IsIndeterminate="True" IsVisible="False" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button x:Name="UpdateButton" Content="Check for updates" IsEnabled="False"
+                    Padding="12,8" Click="OnUpdateClick" />
+            <Button x:Name="LaunchButton" Content="Launch vCMATS" IsEnabled="False"
+                    Padding="12,8" Classes="accent" Click="OnLaunchClick" />
+        </StackPanel>
+    </StackPanel>
+</Window>

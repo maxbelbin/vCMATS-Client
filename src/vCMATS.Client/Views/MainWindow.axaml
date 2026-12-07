@@ -1,3 +1,4 @@
+<!-- Original vCMATS workspace. Radar colours and mapped features come from the active profile. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:vCMATS.Client.ViewModels"
@@ -5,49 +6,103 @@
         xmlns:datasets="using:vCMATS.Client.Core.Datasets"
         x:Class="vCMATS.Client.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Width="1280" Height="800"
+        Width="1340" Height="820"
         MinWidth="800" MinHeight="500"
+        Background="#111820" Foreground="#E3EAF1"
         Title="{Binding Title}">
 
+    <Window.Resources>
+        <SolidColorBrush x:Key="PanelBrush" Color="#16212B" />
+        <SolidColorBrush x:Key="ToolbarBrush" Color="#1A2732" />
+        <SolidColorBrush x:Key="BorderBrush" Color="#31414E" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#A4B6C5" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#B1E5EB" />
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="TextBlock.paneTitle">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="15" />
+        </Style>
+        <Style Selector="ToggleButton.tool">
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="ListBox.workspaceRows">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="ListBox.workspaceRows ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+    </Window.Styles>
+
     <DockPanel>
-        <Border DockPanel.Dock="Top" Padding="8,8,8,4">
-            <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Left" Content="Open profile…" Click="OnOpenProfileClick"
+        <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" Padding="12,9"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Text="vCMATS" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{StaticResource AccentBrush}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Position" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Width="260" PlaceholderText="Select position"
+                              ItemsSource="{Binding Positions}" SelectedItem="{Binding SelectedPosition}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PositionItemViewModel">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                <Button Grid.Column="2" Content="Open profile…" Click="OnOpenProfileClick"
                         IsEnabled="{Binding !IsLoading}" />
-                <ComboBox DockPanel.Dock="Left" Margin="8,0" MinWidth="280"
-                          PlaceholderText="Position"
-                          ItemsSource="{Binding Positions}"
-                          SelectedItem="{Binding SelectedPosition}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:PositionItemViewModel">
-                            <TextBlock Text="{Binding Label}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <ToggleButton x:Name="MeasureTool" DockPanel.Dock="Left" Content="Bearing &amp; range"
-                              Margin="0,0,8,0" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding About}" Opacity="0.6"
-                           VerticalAlignment="Center" Margin="8,0,0,0" />
-                <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
+            </Grid>
         </Border>
 
-        <Border DockPanel.Dock="Top" Padding="8,0,8,8">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <CheckBox IsChecked="{Binding LiveTraffic}">
+        <Border DockPanel.Dock="Top" Background="{StaticResource ToolbarBrush}" Padding="10,6"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <ToggleButton x:Name="MapsTool" Classes="tool" IsChecked="True" Content="Maps" />
+                    <ToggleButton x:Name="TrafficTool" Classes="tool" IsChecked="True" Content="Traffic" />
+                    <Border Width="1" Background="{StaticResource BorderBrush}" Margin="2,2" />
+                    <ToggleButton x:Name="MeasureTool" Classes="tool" Content="Bearing &amp; range" />
+                    <TextBlock Text="Vector (min)" Classes="caption" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    <ComboBox ItemsSource="{Binding VectorOptions}" SelectedItem="{Binding VectorMinutes}" MinWidth="54"
+                              AutomationProperties.Name="Speed vector minutes" />
+                    <TextBlock Text="History" Classes="caption" VerticalAlignment="Center" Margin="3,0,0,0" />
+                    <ComboBox ItemsSource="{Binding HistoryOptions}" SelectedItem="{Binding HistoryDots}" MinWidth="54"
+                              AutomationProperties.Name="History dots" />
+                </StackPanel>
+                <CheckBox Grid.Column="1" IsChecked="{Binding LiveTraffic}" VerticalAlignment="Center"
+                          ToolTip.Tip="Displays traffic from the read-only public VATSIM feed.">
                     <TextBlock Text="Live traffic" />
                 </CheckBox>
-                <TextBlock Text="Speed vector (min)" VerticalAlignment="Center" Margin="8,0,0,0" />
-                <ComboBox ItemsSource="{Binding VectorOptions}" SelectedItem="{Binding VectorMinutes}" MinWidth="70" />
-                <TextBlock Text="History dots" VerticalAlignment="Center" Margin="8,0,0,0" />
-                <ComboBox ItemsSource="{Binding HistoryOptions}" SelectedItem="{Binding HistoryDots}" MinWidth="70" />
-                <TextBlock Text="{Binding TrafficStatus}" VerticalAlignment="Center" Margin="8,0,0,0" Opacity="0.8" />
-            </StackPanel>
+            </Grid>
         </Border>
 
-        <Expander DockPanel.Dock="Bottom" HorizontalAlignment="Stretch"
-                  Header="{Binding DiagnosticsHeader}" IsVisible="{Binding HasDiagnostics}">
-            <ListBox ItemsSource="{Binding Diagnostics}" MaxHeight="180">
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBrush}" Padding="10,4"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" MinHeight="31">
+            <Grid ColumnDefinitions="2*,3*,Auto" ColumnSpacing="12">
+                <TextBlock Text="{Binding Status}" Classes="caption" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+                <TextBlock Grid.Column="1" Text="{Binding TrafficStatus}" Classes="caption" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TrafficStatus}" />
+                <ToggleButton Grid.Column="2" x:Name="NotesTool" Classes="tool" IsVisible="{Binding HasDiagnostics}"
+                              Content="{Binding DiagnosticsHeader}" />
+            </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" IsVisible="{Binding HasDiagnostics}" Background="{StaticResource PanelBrush}">
+            <ListBox Classes="workspaceRows" ItemsSource="{Binding Diagnostics}" MaxHeight="155"
+                     IsVisible="{Binding #NotesTool.IsChecked}">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="datasets:DatasetDiagnostic">
                         <TextBlock TextWrapping="Wrap">
@@ -57,27 +112,135 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-        </Expander>
+        </Border>
 
-        <ListBox DockPanel.Dock="Left" Width="280" ItemsSource="{Binding Maps}">
-            <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:MapItemViewModel">
-                    <!-- The name goes in a TextBlock: as plain content, an
-                         underscore would be taken as an access-key marker. -->
-                    <CheckBox IsChecked="{Binding IsVisible}">
-                        <TextBlock Text="{Binding Id}" />
-                    </CheckBox>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid ColumnDefinitions="Auto,*,Auto">
+            <Border Width="213" Background="{StaticResource PanelBrush}" IsVisible="{Binding #MapsTool.IsChecked}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="0,10,0,2">
+                    <TextBlock Classes="paneTitle" Text="Map layers" Margin="10,0,10,7" />
+                    <TextBox Grid.Row="1" Text="{Binding MapQuery}" PlaceholderText="Find a layer"
+                             AutomationProperties.Name="Find a map layer" Margin="9,0,9,7" />
+                    <ListBox Grid.Row="2" Classes="workspaceRows" ItemsSource="{Binding FilteredMaps}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MapItemViewModel">
+                                <CheckBox IsChecked="{Binding IsVisible}" MinHeight="25" ToolTip.Tip="{Binding Id}">
+                                    <TextBlock Text="{Binding Id}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                </CheckBox>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
 
-        <controls:MapCanvas x:Name="Map"
-                            Dataset="{Binding Dataset}"
-                            VisibleMaps="{Binding VisibleMaps}"
-                            Tracks="{Binding Tracks}"
-                            VectorMinutes="{Binding VectorMinutes}"
-                            HistoryDots="{Binding HistoryDots}"
-                            RadarPosition="{Binding SelectedPosition.Position}"
-                            IsMeasuring="{Binding #MeasureTool.IsChecked}" />
+            <controls:MapCanvas x:Name="Map" Grid.Column="1"
+                                Dataset="{Binding Dataset}"
+                                VisibleMaps="{Binding VisibleMaps}"
+                                Tracks="{Binding Tracks}"
+                                SelectedCallsign="{Binding SelectedCallsign}"
+                                VectorMinutes="{Binding VectorMinutes}"
+                                HistoryDots="{Binding HistoryDots}"
+                                RadarPosition="{Binding SelectedPosition.Position}"
+                                IsMeasuring="{Binding #MeasureTool.IsChecked}" />
+
+            <Border Grid.Column="2" Width="294" Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0"
+                    IsVisible="{Binding #TrafficTool.IsChecked}" SizeChanged="OnTrafficPaneSizeChanged">
+                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                    <TextBlock Classes="paneTitle" Text="Traffic" Margin="10,10,10,7" />
+                    <TextBox Grid.Row="1" Text="{Binding TrafficQuery}" PlaceholderText="Callsign or airport"
+                             AutomationProperties.Name="Find a flight" Margin="9,0,9,4" />
+                    <CheckBox Grid.Row="2" Margin="9,0,9,4" IsChecked="{Binding ShowAllTraffic}"
+                              IsVisible="{Binding HasSectorScope}" MinHeight="27" FontSize="12"
+                              Content="Include traffic outside the sector" />
+                    <Grid Grid.Row="3" RowDefinitions="Auto,*">
+                        <Border Padding="8,4" Background="{StaticResource ToolbarBrush}">
+                            <Grid ColumnDefinitions="*,70,68" ColumnSpacing="7">
+                                <TextBlock Text="Callsign" Classes="caption" />
+                                <TextBlock Grid.Column="1" Text="Altitude ft" Classes="caption" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="2" Text="State" Classes="caption" />
+                            </Grid>
+                        </Border>
+                        <ListBox x:Name="TrafficList" Grid.Row="1" Classes="workspaceRows"
+                                 ItemsSource="{Binding TrafficRows}" SelectedItem="{Binding SelectedTrafficRow, Mode=OneWay}"
+                                 SelectionChanged="OnTrafficSelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TrafficRowViewModel">
+                                    <Grid ColumnDefinitions="*,70,68" ColumnSpacing="7">
+                                        <TextBlock Text="{Binding Callsign}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Altitude}" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="2" Text="{Binding State}" Classes="caption" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Grid.Row="1" Text="No matching tracks" Classes="caption" IsHitTestVisible="False"
+                                   IsVisible="{Binding !HasTrafficRows}" HorizontalAlignment="Center" Margin="0,11"
+                                   VerticalAlignment="Top" />
+                    </Grid>
+
+                    <Border Grid.Row="4" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+                            Background="{StaticResource ToolbarBrush}">
+                        <Grid>
+                            <TextBlock Text="Select a track to see its flight details." Classes="caption" Margin="10"
+                                       IsVisible="{Binding !HasSelectedFlight}" TextWrapping="Wrap" />
+                            <ScrollViewer x:Name="FlightDetailsScroll" IsVisible="{Binding HasSelectedFlight}" MaxHeight="250">
+                                <ContentControl Content="{Binding SelectedFlight}">
+                                    <ContentControl.ContentTemplate>
+                                        <DataTemplate x:DataType="vm:FlightDetailsViewModel">
+                                            <StackPanel Margin="10,8" Spacing="7">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding Callsign}" FontWeight="SemiBold" FontSize="19"
+                                                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <Button Grid.Column="1" Content="Centre" Click="OnCentreTrackClick"
+                                                            ToolTip.Tip="Centre the radar on this track" Padding="8,4" />
+                                                </Grid>
+                                                <TextBlock>
+                                                    <Run Text="{Binding From}" /><Run Text=" → " /><Run Text="{Binding To}" />
+                                                    <Run Text="  ·  " /><Run Text="{Binding AircraftType}" />
+                                                    <Run Text="  ·  " /><Run Text="{Binding FlightRules}" />
+                                                </TextBlock>
+                                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto"
+                                                      ColumnSpacing="10" RowSpacing="5">
+                                                    <StackPanel>
+                                                        <TextBlock Text="Reported altitude" Classes="caption" />
+                                                        <TextBlock Text="{Binding Altitude}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="Filed altitude" Classes="caption" />
+                                                        <TextBlock Text="{Binding FiledAltitude}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Row="1">
+                                                        <TextBlock Text="Groundspeed" Classes="caption" />
+                                                        <TextBlock Text="{Binding Speed}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Row="1" Grid.Column="1">
+                                                        <TextBlock Text="Heading" Classes="caption" />
+                                                        <TextBlock Text="{Binding Heading}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Row="2">
+                                                        <TextBlock Text="Squawk" Classes="caption" />
+                                                        <TextBlock Text="{Binding Squawk}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Row="2" Grid.Column="1">
+                                                        <TextBlock Text="Last report" Classes="caption" />
+                                                        <TextBlock Text="{Binding LastReport}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <StackPanel IsVisible="{Binding HasRoute}">
+                                                    <TextBlock Text="Filed route" Classes="caption" />
+                                                    <SelectableTextBlock Text="{Binding Route}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
     </DockPanel>
 </Window>

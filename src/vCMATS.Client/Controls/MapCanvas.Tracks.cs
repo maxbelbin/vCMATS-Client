@@ -23,6 +23,9 @@ public sealed partial class MapCanvas
     public static readonly StyledProperty<int> HistoryDotsProperty =
         AvaloniaProperty.Register<MapCanvas, int>(nameof(HistoryDots), defaultValue: 5);
 
+    public static readonly StyledProperty<string?> SelectedCallsignProperty =
+        AvaloniaProperty.Register<MapCanvas, string?>(nameof(SelectedCallsign));
+
     private const double TrackSymbolSize = 4;
     private const double TagOffset = 22;
     private const double TagSize = 12;
@@ -33,6 +36,8 @@ public sealed partial class MapCanvas
     private static readonly IBrush FallbackAssumed = new SolidColorBrush(Color.FromRgb(200, 255, 200)).ToImmutable();
     private static readonly IBrush DarkBackdrop = new SolidColorBrush(Color.FromArgb(215, 50, 50, 50)).ToImmutable();
     private static readonly IBrush LightBackdrop = new SolidColorBrush(Color.FromArgb(215, 205, 205, 205)).ToImmutable();
+    private static readonly Pen SelectionOutline = new(new SolidColorBrush(Color.FromRgb(20, 39, 54)).ToImmutable(), 3);
+    private static readonly Pen SelectionRing = new(new SolidColorBrush(Color.FromRgb(158, 232, 241)).ToImmutable(), 1.25);
 
     private readonly List<(Rect Area, DisplayTrack Track)> _hitAreas = [];
     private string? _hoverCallsign;
@@ -58,6 +63,12 @@ public sealed partial class MapCanvas
     {
         get => GetValue(HistoryDotsProperty);
         set => SetValue(HistoryDotsProperty, value);
+    }
+
+    public string? SelectedCallsign
+    {
+        get => GetValue(SelectedCallsignProperty);
+        set => SetValue(SelectedCallsignProperty, value);
     }
 
     /// <summary>The callsign of the track the pointer is over, if any.</summary>
@@ -128,6 +139,11 @@ public sealed partial class MapCanvas
 
         var symbol = new Rect(at.X - TrackSymbolSize, at.Y - TrackSymbolSize, TrackSymbolSize * 2, TrackSymbolSize * 2);
         context.DrawRectangle(item.State == TrackState.Assumed ? brush : null, pen, symbol);
+        if (track.Callsign.Equals(SelectedCallsign, StringComparison.OrdinalIgnoreCase))
+        {
+            context.DrawEllipse(null, SelectionOutline, at, 9, 9);
+            context.DrawEllipse(null, SelectionRing, at, 9, 9);
+        }
 
         // The tag sits up and to the right of the symbol, joined by a leader line.
         var lines = TrackTag.Lines(track, item.State, detailed).Select(l => Text(l, brush, TagSize)).ToList();

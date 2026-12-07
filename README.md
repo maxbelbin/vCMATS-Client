@@ -57,11 +57,12 @@ track expands its tag, and clicking one opens its callsign menu.
 The public feed is read-only. Assume and de-assume in the callsign menu are
 local display actions. Controller sessions and shared coordination are planned.
 
-The interface draws on built-in vatSys workflows and public descriptions of
-Australian Eurocat and TAAATS operations. The first radar tool in development
-is Bearing and Range. See the [interface reference](docs/hmi-reference.md)
-for public sources and current feature coverage, and the
-[roadmap](docs/roadmap.md) for implementation milestones.
+The radar workspace draws on built-in vatSys workflows and public descriptions
+of Australian Eurocat and TAAATS operations. **Maps** and **Traffic** toggle the
+side panels. Search traffic by callsign or filed airport and select a row or
+track for the reported and filed flight details. **Bearing & range** measures
+between map points or tracks. See the [interface reference](docs/hmi-reference.md)
+for public sources and the [roadmap](docs/roadmap.md) for implementation milestones.
 
 ## Supported platforms
 

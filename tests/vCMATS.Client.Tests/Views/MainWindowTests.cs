@@ -329,6 +329,108 @@ public class MainWindowTests
     }
 
     [AvaloniaFact]
+    public async Task The_traffic_roster_and_scope_share_selection_and_flight_details()
+    {
+        var below = Traffic[1] with { FlightPlan = Traffic[1].FlightPlan! with { Route = "VIA DCT TEST" } };
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic[0], below);
+        viewModel.ShowAllTraffic = true;
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        using var frame = Capture(window);
+
+        var list = Assert.IsType<ListBox>(window.FindControl<ListBox>("TrafficList"));
+        var belowRow = viewModel.TrafficRows.Single(row => row.Callsign == "BELOW");
+        var item = Assert.IsType<ListBoxItem>(list.ContainerFromItem(belowRow));
+        Click(item);
+
+        Assert.Equal("BELOW", window.MapView.SelectedCallsign);
+        var details = Assert.IsType<FlightDetailsViewModel>(viewModel.SelectedFlight);
+        Assert.Equal("5,000 ft", details.Altitude);
+        Assert.Equal("35,000 ft", details.FiledAltitude);
+        Assert.Equal("YTST", details.From);
+        Assert.Equal("YNOE", details.To);
+        Assert.Equal("VIA DCT TEST", details.Route);
+        Assert.Equal("03:00:00Z", details.LastReport);
+
+        // The INSIDE track is at the fixture position's default radar centre.
+        Click(window.MapView);
+
+        Assert.Equal("INSIDE", window.MapView.SelectedCallsign);
+        Assert.Equal("INSIDE", Assert.IsType<TrafficRowViewModel>(list.SelectedItem).Callsign);
+        Assert.Equal("INSIDE", viewModel.SelectedFlight?.Callsign);
+        window.Close();
+
+        void Click(Control control)
+        {
+            var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Selection_refreshes_with_the_report_and_clears_when_the_track_leaves()
+    {
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic);
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        viewModel.SelectTrack("INSIDE");
+
+        var update = Traffic[0] with { Altitude = 34000, LastUpdated = Traffic[0].LastUpdated.AddSeconds(15) };
+        viewModel.TrafficSource = new FakeTraffic(update, Traffic[1], Traffic[2]);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        var list = Assert.IsType<ListBox>(window.FindControl<ListBox>("TrafficList"));
+        Assert.Equal("INSIDE", window.MapView.SelectedCallsign);
+        Assert.Equal("INSIDE", Assert.IsType<TrafficRowViewModel>(list.SelectedItem).Callsign);
+        var details = Assert.IsType<FlightDetailsViewModel>(viewModel.SelectedFlight);
+        Assert.Equal("34,000 ft", details.Altitude);
+        Assert.Equal("35,000 ft", details.FiledAltitude);
+        Assert.Equal("03:00:15Z", details.LastReport);
+
+        viewModel.TrafficSource = new FakeTraffic(Traffic[1], Traffic[2]);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(window.MapView.SelectedCallsign);
+        Assert.Null(list.SelectedItem);
+        Assert.Null(viewModel.SelectedFlight);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Workspace_search_finds_outside_traffic_and_keeps_active_layers()
+    {
+        var outside = Traffic[2] with { FlightPlan = Traffic[2].FlightPlan! with { Arrival = "YBCS" } };
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic[0], Traffic[1], outside);
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("INSIDE", Assert.Single(viewModel.TrafficRows).Callsign);
+        viewModel.TrafficQuery = " ybCS ";
+        Assert.Equal("FARAWAY", Assert.Single(viewModel.TrafficRows).Callsign);
+        viewModel.TrafficQuery = "far";
+        Assert.Equal("FARAWAY", Assert.Single(viewModel.TrafficRows).Callsign);
+
+        var visible = viewModel.VisibleMaps.Select(map => map.Id).ToArray();
+        viewModel.MapQuery = "no_centre";
+        var match = Assert.Single(viewModel.FilteredMaps);
+        Assert.Equal("NO_CENTRE", match.Id);
+        Assert.False(match.IsVisible);
+        Assert.Equal(visible, viewModel.VisibleMaps.Select(map => map.Id));
+
+        viewModel.MapQuery = "";
+        Assert.Equal(viewModel.Maps.Count, viewModel.FilteredMaps.Count);
+        Assert.Equal(visible, viewModel.VisibleMaps.Select(map => map.Id));
+    }
+
+    [AvaloniaFact]
     public async Task Bearing_and_range_uses_track_position_and_escape_restores_track_clicks()
     {
         var viewModel = NewViewModel();

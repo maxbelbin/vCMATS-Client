@@ -46,14 +46,34 @@ public partial class MainWindow : Window
         if (_viewModel is not { } viewModel) return;
 
         var callsign = track.Track.Callsign;
+        viewModel.SelectTrack(callsign);
         var assumed = viewModel.IsAssumed(callsign);
 
         var title = new MenuItem { Header = callsign, IsEnabled = false };
-        var assume = new MenuItem { Header = assumed ? "De-assume" : "Assume" };
+        var details = new MenuItem { Header = "Show flight details" };
+        details.Click += (_, _) => TrafficTool.IsChecked = true;
+        var assume = new MenuItem { Header = assumed ? "Release local assumption" : "Assume locally" };
         assume.Click += (_, _) => viewModel.SetAssumed(callsign, !assumed);
 
-        var menu = new ContextMenu { ItemsSource = new object[] { title, new Separator(), assume } };
+        var menu = new ContextMenu { ItemsSource = new object[] { title, new Separator(), details, assume } };
         menu.Open(Map);
+    }
+
+    private void OnTrafficSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: TrafficRowViewModel row })
+            _viewModel?.SelectTrack(row.Callsign);
+    }
+
+    private void OnCentreTrackClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.SelectedFlight is { } flight)
+            Map.ShowView(flight.Position, Map.Range);
+    }
+
+    private void OnTrafficPaneSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        FlightDetailsScroll.MaxHeight = Math.Clamp(e.NewSize.Height * 0.42, 100, 250);
     }
 
     private async void OnOpenProfileClick(object? sender, RoutedEventArgs e)

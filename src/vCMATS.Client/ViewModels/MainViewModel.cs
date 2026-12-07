@@ -51,6 +51,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private IReadOnlyList<PositionItemViewModel> _positions = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSectorScope))]
     private PositionItemViewModel? _selectedPosition;
 
     [ObservableProperty]
@@ -141,6 +142,7 @@ public sealed partial class MainViewModel : ViewModelBase
         try
         {
             var reports = await source.FetchAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             _latestTracks = _trackStore.Update(reports);
             _lastFetch = DateTimeOffset.UtcNow;
             _assumed.IntersectWith(_latestTracks.Select(t => t.Callsign));

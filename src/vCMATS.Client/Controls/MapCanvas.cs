@@ -105,7 +105,7 @@ public sealed partial class MapCanvas : Grid
             _background.InvalidateVisual();
         }
         else if (change.Property == TracksProperty || change.Property == VectorMinutesProperty
-            || change.Property == HistoryDotsProperty)
+            || change.Property == HistoryDotsProperty || change.Property == SelectedCallsignProperty)
         {
             if (change.Property == TracksProperty) CheckMeasurementAnchors();
             _traffic.InvalidateVisual();

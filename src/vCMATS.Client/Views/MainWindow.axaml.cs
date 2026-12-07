@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using vCMATS.Client.Controls;
@@ -21,6 +22,14 @@ public partial class MainWindow : Window
 
     /// <summary>The map display.</summary>
     public MapCanvas MapView => Map;
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key != Key.Escape || !Map.IsMeasuring) return;
+        MeasureTool.IsChecked = false;
+        e.Handled = true;
+    }
 
     private void Attach(MainViewModel? viewModel)
     {

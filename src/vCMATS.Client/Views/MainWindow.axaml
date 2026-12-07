@@ -24,6 +24,8 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
+                <ToggleButton x:Name="MeasureTool" DockPanel.Dock="Left" Content="Bearing &amp; range"
+                              Margin="0,0,8,0" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding About}" Opacity="0.6"
                            VerticalAlignment="Center" Margin="8,0,0,0" />
                 <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -74,6 +76,8 @@
                             VisibleMaps="{Binding VisibleMaps}"
                             Tracks="{Binding Tracks}"
                             VectorMinutes="{Binding VectorMinutes}"
-                            HistoryDots="{Binding HistoryDots}" />
+                            HistoryDots="{Binding HistoryDots}"
+                            RadarPosition="{Binding SelectedPosition.Position}"
+                            IsMeasuring="{Binding #MeasureTool.IsChecked}" />
     </DockPanel>
 </Window>

@@ -1,8 +1,9 @@
 # vCMATS-Client
 
-The vCMATS controller client: the desktop application a controller runs to
-work a position on the VATSIM network. It runs on Windows, Linux and macOS
-from one codebase.
+vCMATS is a desktop ATC simulator and VATSIM controller client in development
+for Windows, Linux and macOS. The current build opens vatSys profiles and
+displays traffic from VATSIM's public feed. The project is building familiar
+controller workflows in an original interface.
 
 ## Scope
 
@@ -14,8 +15,7 @@ from one codebase.
 
 ## Not in this repository
 
-- VATSIM network and voice code lives in `vCMATS-Network` and is consumed
-  here as a dependency.
+- Controller sessions and voice integration are planned through `vCMATS-Network`.
 - Airspace and map data. The client reads the vatSys profile a division
   already publishes; see [Datasets](#datasets).
 - Anything served over HTTP lives in `vCMATS-API`.
@@ -54,13 +54,14 @@ dataset's maps: track symbols, history dots, speed vectors and tags. Flights
 inside the airspace of the selected position are picked out, pointing at a
 track expands its tag, and clicking one opens its callsign menu.
 
-The feed is read-only. The client cannot yet connect to the network as a
-controller, so it is a display and nothing it does is seen by anyone else.
+The public feed is read-only. Assume and de-assume in the callsign menu are
+local display actions. Controller sessions and shared coordination are planned.
 
-The interface follows modern Thales-style systems, using the French vACC's
-CoFrance plugin manual as a description of behaviour. None of that plugin's
-code or files are used. [docs/hmi-reference.md](docs/hmi-reference.md) covers
-what can and cannot be taken from it and tracks progress feature by feature.
+The interface draws on built-in vatSys workflows and public descriptions of
+Australian Eurocat and TAAATS operations. The first radar tool in development
+is Bearing and Range. See the [interface reference](docs/hmi-reference.md)
+for public sources and current feature coverage, and the
+[roadmap](docs/roadmap.md) for implementation milestones.
 
 ## Supported platforms
 
@@ -131,7 +132,8 @@ allowance ten times faster than Linux, and Windows twice as fast.
 
 - Connecting to the network as a controller. Traffic is read-only, so there
   are no clearances, no ownership shared with other controllers and no voice.
-- Most of the interface: see the checklist in `docs/hmi-reference.md`.
+- Offline scenarios, flight data records, strips and coordination. See the
+  [roadmap](docs/roadmap.md).
 - Downloading a dataset. A profile has to be on the machine already.
 - Installers and auto-update. The published builds are plain folders.
 - macOS app bundle, code signing and notarisation. Without these, macOS will

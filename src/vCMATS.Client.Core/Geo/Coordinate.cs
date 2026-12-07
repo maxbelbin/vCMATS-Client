@@ -8,6 +8,19 @@ public readonly record struct Coordinate(double Latitude, double Longitude)
     /// <summary>Great-circle distance to another position, in nautical miles.</summary>
     public double DistanceTo(Coordinate other) => AngularDistanceTo(other) * EarthRadiusNauticalMiles;
 
+    /// <summary>Initial great-circle bearing in degrees true, or null when the direction is undefined.</summary>
+    public double? InitialBearingTo(Coordinate other)
+    {
+        var lat1 = double.DegreesToRadians(Latitude);
+        var lat2 = double.DegreesToRadians(other.Latitude);
+        var longitudeDifference = double.DegreesToRadians(other.Longitude - Longitude);
+        var east = Math.Sin(longitudeDifference) * Math.Cos(lat2);
+        var north = Math.Cos(lat1) * Math.Sin(lat2) - Math.Sin(lat1) * Math.Cos(lat2) * Math.Cos(longitudeDifference);
+        if (Math.Abs(east) < 1e-12 && Math.Abs(north) < 1e-12) return null;
+
+        return (double.RadiansToDegrees(Math.Atan2(east, north)) + 360) % 360;
+    }
+
     /// <summary>The position reached by travelling a distance along a true bearing.</summary>
     /// <param name="bearing">Degrees true.</param>
     /// <param name="distance">Nautical miles.</param>

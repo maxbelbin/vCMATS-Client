@@ -68,7 +68,9 @@ public sealed partial class MapCanvas
         public override void Render(DrawingContext context)
         {
             var view = new Rect(Bounds.Size);
-            owner.DrawTracks(context, owner.Dataset, owner.Scale, view.Inflate(40));
+            var scale = owner.Scale;
+            owner.DrawTracks(context, owner.Dataset, scale, view.Inflate(40));
+            owner.DrawMeasurement(context, scale, view);
 
             var readout = owner.Text($"RNG {owner.Range:0.#} NM", Brushes.White);
             context.DrawText(readout, new Point(8, view.Height - readout.Height - 6));

@@ -107,7 +107,12 @@ public sealed partial class MapCanvas : Grid
         else if (change.Property == TracksProperty || change.Property == VectorMinutesProperty
             || change.Property == HistoryDotsProperty)
         {
+            if (change.Property == TracksProperty) CheckMeasurementAnchors();
             _traffic.InvalidateVisual();
+        }
+        else if (change.Property == IsMeasuringProperty || change.Property == RadarPositionProperty)
+        {
+            ClearMeasurement();
         }
     }
 
@@ -431,7 +436,9 @@ public sealed partial class MapCanvas : Grid
         base.OnPointerMoved(e);
         if (_dragFrom is not { } from)
         {
-            UpdateHover(e.GetPosition(this));
+            var pointer = e.GetPosition(this);
+            UpdateHover(pointer);
+            UpdateMeasurementPointer(pointer);
             return;
         }
 
@@ -453,10 +460,16 @@ public sealed partial class MapCanvas : Grid
         // A press and release in one spot is a click; anything more was a drag of the map.
         if (pressedAt is { } start
             && Math.Abs(releasedAt.X - start.X) < 4
-            && Math.Abs(releasedAt.Y - start.Y) < 4
-            && TrackAt(releasedAt) is { } track)
+            && Math.Abs(releasedAt.Y - start.Y) < 4)
         {
-            TrackClicked?.Invoke(track, releasedAt);
+            if (IsMeasuring)
+            {
+                if (e.InitialPressMouseButton == MouseButton.Left) AddMeasurementPoint(releasedAt);
+            }
+            else if (TrackAt(releasedAt) is { } track)
+            {
+                TrackClicked?.Invoke(track, releasedAt);
+            }
         }
     }
 
@@ -464,6 +477,7 @@ public sealed partial class MapCanvas : Grid
     {
         base.OnPointerExited(e);
         UpdateHover(new Point(-1, -1));
+        UpdateMeasurementPointer(null);
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

@@ -32,6 +32,19 @@ public class CoordinateTests
     }
 
     [Fact]
+    public void Initial_bearing_recovers_the_offset_direction_across_the_antimeridian()
+    {
+        var origin = new Coordinate(-10, 179);
+        var destination = origin.Offset(bearing: 72, distance: 300);
+
+        Assert.True(destination.Longitude < -175);
+        Assert.Equal(72, origin.InitialBearingTo(destination)!.Value, precision: 6);
+        Assert.Equal(252, new Coordinate(0, 0).InitialBearingTo(
+            new Coordinate(0, 0).Offset(252, 60))!.Value, precision: 6);
+        Assert.Null(origin.InitialBearingTo(origin));
+    }
+
+    [Fact]
     public void Intermediate_points_lie_on_the_great_circle()
     {
         var from = new Coordinate(-33.95, 151.18);

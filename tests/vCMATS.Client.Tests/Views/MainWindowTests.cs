@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Headless.XUnit;
@@ -325,6 +326,75 @@ public class MainWindowTests
         window.MouseDown(middle, MouseButton.Left);
         window.MouseUp(middle, MouseButton.Left);
         Assert.Equal("INSIDE", clicked?.Track.Callsign);
+    }
+
+    [AvaloniaFact]
+    public async Task Bearing_and_range_uses_track_position_and_escape_restores_track_clicks()
+    {
+        var viewModel = NewViewModel();
+        viewModel.TrafficSource = new FakeTraffic(Traffic[0]);
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        await viewModel.LoadProfileAsync(VatSysProfileLoaderTests.FixturePath);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        using var before = Capture(window);
+
+        var map = window.MapView;
+        var centre = map.TranslatePoint(new Point(map.Bounds.Width / 2, map.Bounds.Height / 2), window)!.Value;
+        var end = centre + new Point(180, 0);
+        var midpointX = (int)centre.X + 90;
+        var sampleY = (int)centre.Y;
+        var tool = window.FindControl<ToggleButton>("MeasureTool")!;
+        var buttonCentre = tool.TranslatePoint(new Point(tool.Bounds.Width / 2, tool.Bounds.Height / 2), window)!.Value;
+        DisplayTrack? menuTrack = null;
+        map.TrackClicked += (track, _) => menuTrack = track;
+
+        Click(buttonCentre);
+        Assert.True(map.IsMeasuring);
+        Click(centre);
+        Click(end);
+        Assert.Null(menuTrack);
+        using var measured = Capture(window);
+        SaveIfRequested(measured, "bearing-and-range.png");
+        Assert.DoesNotContain(Enumerable.Range(sampleY - 2, 5), y => HasMeasurementInk(before, y));
+        Assert.Contains(Enumerable.Range(sampleY - 2, 5), y => HasMeasurementInk(measured, y));
+
+        var moved = Traffic[0] with
+        {
+            Position = new Coordinate(-9.5, 122),
+            LastUpdated = Traffic[0].LastUpdated.AddSeconds(15),
+        };
+        viewModel.TrafficSource = new FakeTraffic(moved);
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        using var followed = Capture(window);
+        Assert.DoesNotContain(Enumerable.Range(sampleY - 2, 5), y => HasMeasurementInk(followed, y));
+        Assert.Contains(Enumerable.Range(sampleY - 80, 77), y => HasMeasurementInk(followed, y));
+
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.False(map.IsMeasuring);
+        Assert.False(tool.IsChecked);
+        viewModel.TrafficSource = new FakeTraffic(Traffic[0] with { LastUpdated = moved.LastUpdated.AddSeconds(15) });
+        await viewModel.RefreshTrafficAsync(TestContext.Current.CancellationToken);
+        using var cancelled = Capture(window);
+        Assert.DoesNotContain(Enumerable.Range(sampleY - 2, 5), y => HasMeasurementInk(cancelled, y));
+        Click(centre);
+        Assert.Equal("INSIDE", menuTrack?.Track.Callsign);
+        window.Close();
+
+        void Click(Point at)
+        {
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+        }
+
+        bool HasMeasurementInk(WriteableBitmap frame, int y)
+        {
+            var pixel = ReadPixelRow(frame, y)[midpointX];
+            // Skia can return red and blue in either order, depending on the platform.
+            var first = (pixel >> 16) & 0xff;
+            var last = pixel & 0xff;
+            return Math.Min(first, last) > 130 && Math.Abs(first - last) >= 15;
+        }
     }
 
     [AvaloniaFact]

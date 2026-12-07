@@ -1,111 +1,32 @@
-# Interface reference
+# Controller interface reference
 
-There is no public description of the real CMATS controller interface (see
-the note at the end). The closest thing available is CoFrance, the French
-vACC's EuroScope plugin, which reproduces the look and behaviour of modern
-Thales systems. This page records what vCMATS can and cannot take from it,
-and how far the client has got.
+vCMATS uses its own interface to implement familiar built-in vatSys workflows. Public Australian Eurocat and TAAATS material describes how real displays communicated comparable states and supported coordination. OneSKY is Airservices' programme to introduce the integrated Civil Military Air Traffic Management System. The sources below describe historical systems, research or vatSys. Detailed claims about the CMATS controller interface await documentation specific to CMATS. [Airservices OneSKY overview](https://www.airservicesaustralia.com/about-us/innovation-and-technology/onesky/)
 
-## What CoFrance is
+## Public functional references
 
-| | CoFrance (v1) | CoFrance v2 |
+| Reference | What it documents | Application to vCMATS |
 | --- | --- | --- |
-| Repository | [vaccfr/CoFrance](https://github.com/vaccfr/CoFrance), archived | [vaccfr/CoFrance-v2](https://github.com/vaccfr/CoFrance-v2) |
-| Source code | C++, about 3,000 lines | Not published; a compiled `CoFrance.dll` |
-| Licence | GPL v3 | None stated |
-| Documentation | None | A 46-page user manual |
-| Also in the repository | — | Configuration files, maps, fonts, sounds |
+| [Airservices history of Australian air traffic services, PDF page 19](https://www.airservicesaustralia.com/wp-content/uploads/PPJ016963-History-of-Air-Traffic-Services-Centenary-Celebrations_D04.pdf#page=19) | Eurocat was the ATC component of the Australian Advanced Air Traffic System (TAAATS). | Use Australian TAAATS material when identifying Eurocat workflows relevant to this project. |
+| [Airservices ADS-B Flight Operations Information Package, PDF pages 14–16](https://www.airservicesaustralia.com/wp-content/uploads/UAP_Flight_Ops_Info_Package_V4.0.pdf#page=14) | TAAATS displays radar, ADS-B and predicted positions together and makes the position source visible. The package explains how ADS-B identification can associate a report with the stored flight plan. | Store track provenance and the associated flight record independently. Show only the provenance supplied by a live or synthetic source. |
+| [NASA and Airservices In-Trail Procedure simulation study, figure 3](https://ntrs.nasa.gov/api/citations/20120002577/downloads/20120002577.pdf#page=22) | The Melbourne Eurocat-X-based TAAATS simulator presents the air situation display, an auxiliary display for flight information, communications controls and meteorological information. | Keep the radar view central. Make flight information, communications state and weather reachable while the controller keeps traffic in view. |
+| [NASA and Airservices simulation study, figures 4–7](https://ntrs.nasa.gov/api/citations/20120002577/downloads/20120002577.pdf#page=23) | The report illustrates distinct symbols for radar, ADS-B, ADS-C and a computed flight-plan position. | Give observed, predicted and stale information distinguishable presentation when the data supports those states. Use original symbols and layout. |
+| [ATSB Eurocat 200 investigation 199502038](https://www.atsb.gov.au/investigations/199502038) | The 1995 report describes proposed and accepted handoffs and indications for ageing tracks in an interim radar system. | Make pending handoffs and accepted ownership easy to distinguish on both seats. Surface a track's age independently of its ownership. |
+| [ATSB TAAATS investigation AO-2012-132](https://www.atsb.gov.au/investigations/ao-2012-132) | The report describes flight-record amendment, route-adherence alerts, altitude filters, inhibition and jurisdiction transfer during an event. | Make active filters visible. Keep an aircraft's reported state, flight plan, local display state and ownership distinguishable throughout coordination. |
+| [ATSB investigation AO-2014-074, figure 6](https://www.atsb.gov.au/investigations/ao-2014-074) | An Airservices display reproduction illustrates route and tag presentation. The report describes a brief route preview on accepting jurisdiction. | Link a track and its route to the associated handoff state. |
+| [vatSys Tools](https://virtualairtrafficsystem.com/docs/tools/) · [Tracks](https://virtualairtrafficsystem.com/docs/tracks/) · [Flight Thread](https://virtualairtrafficsystem.com/docs/flightthread/) | Built-in simulation workflows for display, measurement, route and flight-plan tools, track states, activation and handoff. | Implement the underlying controller tasks with the project's own controls and appearance. Test the departure and handoff sequence with repeatable traffic. |
 
-Its manual says it was "inspired by real ATM systems such as those from
-Thales Group" and is not affiliated with Thales.
+## Progress
 
-## What can be used
-
-**The manual, as a description of behaviour.** How a tag is arranged, what
-each field does when clicked, what the menus offer, how coordination is
-shown, which tools and lists exist. vCMATS implements that behaviour in its
-own code. The checklist below follows the manual's structure.
-
-## What cannot be used
-
-- **The plugin itself.** It is a Windows library that EuroScope loads. It
-  draws on EuroScope's radar screen and gets its traffic, flight plans and
-  network connection from EuroScope. It cannot run on its own, and not on
-  Linux or macOS at all.
-- **The v2 code.** It is not published.
-- **The v1 code.** It is GPL v3, so reusing or translating it would require
-  vCMATS to be released under the GPL as well. It is also small, old, and
-  written entirely against EuroScope's interfaces, so there is little to gain.
-- **The v2 configuration, maps, fonts and sounds.** The repository states no
-  licence, which means no permission to copy them. vCMATS takes its maps and
-  colours from the vatSys profile it is given instead.
-
-The French vACC is the party to ask if any of this should change.
-
-## What a standalone client has to supply itself
-
-EuroScope gives a plugin all of the following. vCMATS has to build each one.
-
-| Need | State in vCMATS |
+| Workflow | Current state |
 | --- | --- |
-| Maps, sectors, positions, colours | Done: read from a vatSys profile |
-| A picture of the traffic | Partly: VATSIM's public data feed, read-only, about every 15 seconds |
-| A connection to the network as a controller | Not started. Needs the `vCMATS-Network` library and VATSIM's approval of the client |
-| Flight plans that can be edited, clearances, ownership shared with other controllers | Not started; depends on the network connection |
-| Routes turned into points on the map | Not started. Navigation data is out of scope for now; only what the profile defines is used |
-| Voice | Not started |
+| Opening a control position | Works with an existing vatSys profile. Position selection centres the display, adjusts range and applies profile maps and sector context. |
+| Air situation display | Maps, pan, zoom, track symbols, vectors and history dots are available. Configurable filters, quick look and find are planned. |
+| Labels | Hover expands the label. Available report and filed data includes callsign, altitude, climb or descent, requested level, speed, aircraft type and destination. The expanded tag adds departure, flight rules, squawk, heading and vertical rate where present. |
+| Bearing and Range | Choose **Bearing & range** and click two map points or tracks. The line follows any anchored tracks. The readout uses magnetic bearing when the selected position defines variation, true bearing otherwise, and metres for a ground display or nautical miles elsewhere. Press **Esc** to close it. |
+| Flight records | The public feed supplies a read-only plan summary when filed. Route resolution, local flight data records, clearances and selectable strips are planned. |
+| Ownership and handoff | The callsign menu can assume and de-assume a track for the local display. Shared ownership and handoff depend on a network session. |
+| Traffic and session | **Live traffic** polls VATSIM's public data feed at intervals of at least 15 seconds. A controller session, network observer sign-on and voice are planned. |
 
-Until the network connection exists, vCMATS is a display, not a controlling
-client. "Assume" in the callsign menu is local to the client and tells nobody.
+Time estimates for track anchors and multiple concurrent lines are still to be added. [vatSys Bearing and Range Line](https://virtualairtrafficsystem.com/docs/tools/#bearing-and-range-line)
 
-## Progress against the reference
-
-Section numbers are those of the CoFrance v2 manual.
-
-| Reference | Feature | State |
-| --- | --- | --- |
-| 3.1 | Tag expands when pointed at | Done |
-| 3.1 | `@` before the callsign of a flight with no flight plan | Done |
-| 3.1 | Seen / not seen | Not started |
-| 3.2.1 | Speed vectors with selectable length | Done |
-| 3.2.1 | Altitude, group and terminal-area filters, quick look | Not started. Aircraft on the ground are left off air displays |
-| 3.2.2 | History dots with selectable number | Done |
-| 3.2.2 | Radar menu, find, views, inset windows | Not started |
-| 3.2.2 | Tag anti-overlap | Not started |
-| 3.3 | Callsign menu: assume, de-assume | Done, local only |
-| 3.3 | Transfer, release, skip, point, hold, lost, sequence | Not started; need the network |
-| 3.4 | Track menu: individual vector, track ring, flight leg | Not started |
-| 3.5.1 | Tag: speed and type, callsign, level with climb or descent arrow and filed level, destination | Done |
-| 3.5.1 | Tag: cleared level, waypoint, heading, exit level and point, next sector | Not started; need clearances and route processing |
-| 3.5.2–3.5.14 | Popups to assign level, speed, heading, direct, hold, runway and so on | Not started |
-| 3.5.15 | CPDLC | Not started |
-| 3.5.16 | Extended tag | Partly: departure, destination, flight rules, squawk, heading, vertical rate |
-| 3.6 | Coordination | Not started |
-| 3.7 | Flight leg, bearing and distance, separation tool, range rings | Not started |
-| 3.9–3.10 | Alerts: STCA, conflict detection, intrusion | Not started |
-| 3.13 | Lists: sector, holding, departure and others | Not started |
-| 3.14 | Maps on and off | Done |
-
-Track colours come from the vatSys profile: `Jurisdiction` for flights you
-have assumed, `Announced` for flights in your airspace, `NonJurisdiction`
-for the rest. "Your airspace" is the volumes of the sectors the selected
-position lists.
-
-## Traffic source
-
-Traffic comes from VATSIM's public data feed. The client looks up the feed's
-address in the network's status document, fetches it no more often than every
-15 seconds, and reads only callsign, position, altitude, speed, heading,
-squawk and flight plan. Names and member numbers in the feed are never read.
-**Live traffic** in the toolbar turns it off.
-
-The feed is enough to develop the display against real traffic. It is not a
-substitute for a network connection: it says nothing about who controls a
-flight or what they have cleared it to do.
-
-## About the real system
-
-Airservices has published what CMATS will do, in outline, and nothing about
-how its screens look or behave. The system is not in service until late 2027
-at the earliest. vCMATS therefore models a modern Thales-style interface in
-general, not CMATS itself, and should not claim otherwise.
+For the milestone sequence, working modes and acceptance checks, see the [implementation roadmap](roadmap.md).
